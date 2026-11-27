@@ -145,3 +145,17 @@ test_p  <- cbind(Has_Mental_Health_Issue = test$Has_Mental_Health_Issue, testX)
 dim(train_p)
 
 ```
+
+
+
+
+
+
+
+# Análisis no supervisado
+
+Se buscan grupos de personas con perfiles parecidos usando las **`r length(predictoras_num)` predictoras numéricas estandarizadas**, sin usar la variable objetivo.
+
+```{r datos-no-supervisado}
+datos_esc <- scale(datos_raw[, predictoras_num])
+```
