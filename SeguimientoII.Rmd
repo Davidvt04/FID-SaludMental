@@ -110,6 +110,18 @@ ggplot(pct_cat, aes(x = Categoria, y = Pct_No)) +
 
 Las diferencias entre clases son **muy pequeñas**: las cajas casi se solapan y en todas las categorías el porcentaje se mueve cerca del 7,8 % global.
 
+## Correlaciones entre variables
+
+```{r correlaciones, fig.height=9, fig.width=9}
+cor_pred <- cor(datos_raw[, predictoras_num])
+corrplot(cor_pred, method = "color", tl.cex = 0.5, tl.col = "black")
+
+# Correlación máxima entre dos predictoras distintas
+max(abs(cor_pred[upper.tri(cor_pred)]))
+```
+
+Las predictoras son **prácticamente incorreladas** entre sí (máximo `r round(max(abs(cor_pred[upper.tri(cor_pred)])), 3)`), así que no hay variables redundantes.
+
 # Análisis supervisado
 
 ## Preparación de los datos
