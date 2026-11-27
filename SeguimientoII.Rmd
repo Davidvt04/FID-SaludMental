@@ -122,6 +122,13 @@ max(abs(cor_pred[upper.tri(cor_pred)]))
 
 Las predictoras son **prácticamente incorreladas** entre sí (máximo `r round(max(abs(cor_pred[upper.tri(cor_pred)])), 3)`), así que no hay variables redundantes.
 
+## Conclusiones de la exploración
+
+- Ninguna variable separa claramente las dos clases: la relación con la objetivo es **débil** en todas.
+- Las predictoras no están correlacionadas entre sí.
+- El fuerte desbalanceo obliga a evaluar con AUC, sensibilidad y especificidad, no solo con *accuracy*.
+
+
 # Análisis supervisado
 
 ## Preparación de los datos
