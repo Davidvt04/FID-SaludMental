@@ -50,6 +50,7 @@ datos_raw <- read.csv("data/mental_health.csv", stringsAsFactors = FALSE)
 dim(datos_raw)
 ```
 
+<<<<<<< HEAD
 # Análisis supervisado
 
 ## Preparación de los datos
@@ -83,4 +84,29 @@ names(testX)  <- make.names(names(testX))
 train_p <- cbind(Has_Mental_Health_Issue = train$Has_Mental_Health_Issue, trainX)
 test_p  <- cbind(Has_Mental_Health_Issue = test$Has_Mental_Health_Issue, testX)
 dim(train_p)
+=======
+
+Recordamos los resultados principales de la inspección del Seguimiento I:
+
+```{r resumen-inspeccion}
+sum(is.na(datos_raw))           # valores ausentes
+sum(duplicated(datos_raw))      # filas duplicadas
+round(100 * prop.table(table(datos_raw$Has_Mental_Health_Issue)), 2)   # balance de clases
+```
+
+No hay ausentes ni duplicados y las clases están **muy desbalanceadas** (92,2 % frente a 7,8 %).
+
+```{r variables-auxiliares}
+# Predictoras numéricas y categóricas (se reutilizan en todo el documento)
+predictoras_num <- setdiff(names(datos_raw)[sapply(datos_raw, is.numeric)],
+                           "Has_Mental_Health_Issue")
+predictoras_cat <- names(datos_raw)[sapply(datos_raw, is.character)]
+
+# Bloque de tratamiento (posible fuga de información, ver Seguimiento I)
+tratamiento <- c("Previously_Diagnosed", "Ever_Sought_Treatment",
+                 "On_Therapy_Now", "On_Medication")
+
+length(predictoras_num)
+length(predictoras_cat)
+>>>>>>> 4767f160c86eaa27776dec81bdaa0a74c1ddb5bf
 ```
