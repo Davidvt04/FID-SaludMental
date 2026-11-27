@@ -173,8 +173,12 @@ dim(train_p)
 ## Línea base: ZeroR
 
 ```{r zeror}
-#Buscar código para ZeroR en caret y fuera
-pred_zeror <- factor(rep("Si", nrow(test_p)), levels = c("Si", "No"))
+# ZeroR: modelo no informativo que predice siempre la clase mayoritaria del train
+set.seed(123)
+mod_zeror <- train(Has_Mental_Health_Issue ~ ., data = train_p,
+                   method = "null",
+                   trControl = trainControl(method = "none"))
+pred_zeror <- predict(mod_zeror, newdata = test_p)
 confusionMatrix(pred_zeror, test_p$Has_Mental_Health_Issue, positive = "Si")
 ```
 
