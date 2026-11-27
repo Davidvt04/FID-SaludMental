@@ -146,12 +146,45 @@ dim(train_p)
 
 ```
 
+## Línea base: ZeroR
 
+```{r zeror}
+pred_zeror <- factor(rep("Si", nrow(test_p)), levels = c("Si", "No"))
+confusionMatrix(pred_zeror, test_p$Has_Mental_Health_Issue, positive = "Si")
+```
 
+El ZeroR acierta el 92,2 % pero no detecta a ninguna persona de la clase `No` (especificidad 0, *balanced accuracy* 0,5). Es la referencia que hay que superar.
 
+## Entrenamiento de los modelos
 
+Validación cruzada de 5 folds y selección por **AUC (ROC)**:
 
+```{r modelos, warning=FALSE}
+control <- trainControl(method = "cv", number = 5, classProbs = TRUE,
+                        summaryFunction = twoClassSummary, savePredictions = "final")
 
+set.seed(2026)
+modelo_glm <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "glm",
+                    metric = "ROC", trControl = control)
+
+set.seed(2026)
+modelo_arbol <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "rpart",
+                      metric = "ROC", trControl = control, tuneLength = 10)
+
+set.seed(2026)
+modelo_knn <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "knn",
+                    metric = "ROC", trControl = control,
+                    tuneGrid = data.frame(k = c(5, 15, 25, 51, 101)))
+
+set.seed(2026)
+modelo_rf <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "rf",
+                   metric = "ROC", trControl = control,
+                   tuneGrid = data.frame(mtry = c(3, 8, 15)), ntree = 100)
+
+modelo_arbol$bestTune
+modelo_knn$bestTune
+modelo_rf$bestTune
+```
 # Análisis no supervisado
 
 Se buscan grupos de personas con perfiles parecidos usando las **`r length(predictoras_num)` predictoras numéricas estandarizadas**, sin usar la variable objetivo.
