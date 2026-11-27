@@ -74,6 +74,42 @@ length(predictoras_num)
 length(predictoras_cat)
 ```
 
+# Visualización de los datos
+
+## Relación de las variables con la variable objetivo
+
+Variables numéricas más correlacionadas con la objetivo (Seguimiento I), según la clase:
+
+```{r boxplots-objetivo, fig.height=6}
+top_num <- c("Work_Stress_Level", "Family_History_Mental_Illness", "Feeling_Sad_Down",
+             "Financial_Stress", "Anxious_Nervous", "Social_Support")
+
+featurePlot(x = datos_raw[, top_num],
+            y = factor(datos_raw$Has_Mental_Health_Issue),
+            plot = "box",
+            scales = list(y = list(relation = "free")),
+            layout = c(3, 2))
+```
+
+Porcentaje de personas **sin** problema declarado (clase minoritaria) en cada categoría:
+
+```{r categoricas-objetivo, fig.height=9}
+pct_cat <- do.call(rbind, lapply(predictoras_cat, function(v) {
+  t <- prop.table(table(datos_raw[[v]], datos_raw$Has_Mental_Health_Issue), 1)
+  data.frame(Variable = v, Categoria = rownames(t), Pct_No = 100 * t[, "0"])
+}))
+
+ggplot(pct_cat, aes(x = Categoria, y = Pct_No)) +
+  geom_col(fill = "steelblue") +
+  geom_hline(yintercept = 7.84, colour = "red", linetype = "dashed") +
+  coord_flip() +
+  facet_wrap(~ Variable, scales = "free_y", ncol = 3) +
+  labs(title = "% sin problema de salud mental por categoría",
+       subtitle = "Línea roja: proporción global (7,84 %)", x = NULL, y = "%")
+```
+
+Las diferencias entre clases son **muy pequeñas**: las cajas casi se solapan y en todas las categorías el porcentaje se mueve cerca del 7,8 % global.
+
 # Análisis supervisado
 
 ## Preparación de los datos
