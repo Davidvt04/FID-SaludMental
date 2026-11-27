@@ -58,7 +58,7 @@ sum(duplicated(datos_raw))      # filas duplicadas
 round(100 * prop.table(table(datos_raw$Has_Mental_Health_Issue)), 2)   # balance de clases
 ```
 
-No hay ausentes ni duplicados y las clases están **muy desbalanceadas** (92,2 % frente a 7,8 %).
+No hay ausentes ni duplicados y las clases están muy desbalanceadas (92,2 % frente a 7,8 %).
 
 ```{r variables-auxiliares}
 # Predictoras numéricas y categóricas (se reutilizan en todo el documento)
@@ -89,14 +89,19 @@ featurePlot(x = datos_raw[, top_num],
             plot = "box",
             scales = list(y = list(relation = "free")),
             layout = c(3, 2))
+
+#Analizar cuántas muestras de family_mental_illness con grafico tarta 
 ```
 
-Porcentaje de personas **sin** problema declarado (clase minoritaria) en cada categoría:
+Porcentaje de personas sin problema declarado en cada categoría:
 
 ```{r categoricas-objetivo, fig.height=9}
+# Clase minoritaria: vale 0 (o "No" si la objetivo ya se convirtió en factor)
+es_no <- datos_raw$Has_Mental_Health_Issue %in% c("0", "No")
+
 pct_cat <- do.call(rbind, lapply(predictoras_cat, function(v) {
-  t <- prop.table(table(datos_raw[[v]], datos_raw$Has_Mental_Health_Issue), 1)
-  data.frame(Variable = v, Categoria = rownames(t), Pct_No = 100 * t[, "0"])
+  p <- 100 * tapply(es_no, datos_raw[[v]], mean)
+  data.frame(Variable = v, Categoria = names(p), Pct_No = as.numeric(p))
 }))
 
 ggplot(pct_cat, aes(x = Categoria, y = Pct_No)) +
@@ -108,7 +113,7 @@ ggplot(pct_cat, aes(x = Categoria, y = Pct_No)) +
        subtitle = "Línea roja: proporción global (7,84 %)", x = NULL, y = "%")
 ```
 
-Las diferencias entre clases son **muy pequeñas**: las cajas casi se solapan y en todas las categorías el porcentaje se mueve cerca del 7,8 % global.
+Las diferencias entre clases son muy pequeñas: las cajas casi se solapan y en todas las categorías el porcentaje se mueve cerca del 7,8 % global
 
 ## Correlaciones entre variables
 
@@ -118,22 +123,22 @@ corrplot(cor_pred, method = "color", tl.cex = 0.5, tl.col = "black")
 
 # Correlación máxima entre dos predictoras distintas
 max(abs(cor_pred[upper.tri(cor_pred)]))
+# Quitar las categóricas
 ```
 
-Las predictoras son **prácticamente incorreladas** entre sí (máximo `r round(max(abs(cor_pred[upper.tri(cor_pred)])), 3)`), así que no hay variables redundantes.
+Las predictoras son incorreladas entre sí, así que no hay variables redundantes
 
 ## Conclusiones de la exploración
 
-- Ninguna variable separa claramente las dos clases: la relación con la objetivo es **débil** en todas.
+- Ninguna variable separa claramente las dos clases: la relación con la objetivo es débil en todas.
 - Las predictoras no están correlacionadas entre sí.
-- El fuerte desbalanceo obliga a evaluar con AUC, sensibilidad y especificidad, no solo con *accuracy*.
-
+- Hay que evaluar con AUC, sensibilidad y especificidad, no solo con sensibilidad
 
 # Análisis supervisado
 
 ## Preparación de los datos
 
-Se reutiliza la división del Seguimiento I (80 % entrenamiento, 20 % test, estratificada) y se aplica el preprocesado previsto, **aprendido solo con el entrenamiento**: one-hot de las categóricas (`dummyVars`) y estandarización (`preProcess`).
+Reutilizamos la división del Seguimiento I (80 % entrenamiento, 20 % test, estratificada) y aplicamos el preprocesado: one-hot de las categóricas (`dummyVars`) y estandarización (`preProcess`).
 
 ```{r preparacion}
 datos <- datos_raw
@@ -155,7 +160,7 @@ escalado <- preProcess(trainX, method = c("center", "scale"))
 trainX <- predict(escalado, trainX)
 testX  <- predict(escalado, testX)
 
-# Nombres de columna válidos para las fórmulas (p. ej. "GenderPrefer not to say")
+# Nombres de columna válidos para las fórmulas
 names(trainX) <- make.names(names(trainX))
 names(testX)  <- make.names(names(testX))
 
@@ -168,34 +173,36 @@ dim(train_p)
 ## Línea base: ZeroR
 
 ```{r zeror}
+#Buscar código para ZeroR en caret y fuera
 pred_zeror <- factor(rep("Si", nrow(test_p)), levels = c("Si", "No"))
 confusionMatrix(pred_zeror, test_p$Has_Mental_Health_Issue, positive = "Si")
 ```
 
-El ZeroR acierta el 92,2 % pero no detecta a ninguna persona de la clase `No` (especificidad 0, *balanced accuracy* 0,5). Es la referencia que hay que superar.
+El ZeroR acierta el 92,2 % pero no detecta a ninguna persona de la clase `No` (especificidad 0). Es el mínimo que hay que superar
 
 ## Entrenamiento de los modelos
 
-Validación cruzada de 5 folds y selección por **AUC (ROC)**:
+validación cruzada de 5 folds y selección por ROC
 
 ```{r modelos, warning=FALSE}
+set.seed(2026)
 control <- trainControl(method = "cv", number = 5, classProbs = TRUE,
                         summaryFunction = twoClassSummary, savePredictions = "final")
 
-set.seed(2026)
+
 modelo_glm <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "glm",
                     metric = "ROC", trControl = control)
 
-set.seed(2026)
+
 modelo_arbol <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "rpart",
                       metric = "ROC", trControl = control, tuneLength = 10)
 
-set.seed(2026)
+
 modelo_knn <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "knn",
                     metric = "ROC", trControl = control,
                     tuneGrid = data.frame(k = c(5, 15, 25, 51, 101)))
 
-set.seed(2026)
+
 modelo_rf <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "rf",
                    metric = "ROC", trControl = control,
                    tuneGrid = data.frame(mtry = c(3, 8, 15)), ntree = 100)
@@ -204,6 +211,7 @@ modelo_arbol$bestTune
 modelo_knn$bestTune
 modelo_rf$bestTune
 ```
+
 ## Comparación de los modelos
 
 ```{r comparacion}
@@ -213,11 +221,11 @@ summary(comparacion)
 bwplot(comparacion, metric = "ROC")
 ```
 
-La **regresión logística** obtiene el mejor AUC (≈ 0,65), por encima de los modelos más complejos. Con el umbral por defecto (0,5), todos clasifican casi todo como `Si` (especificidad cercana a 0), igual que el ZeroR.
+la **regresión logística** obtiene el mejor AUC (aprox 0,65), por encima de los otros modelos. Con el umbral por defecto (0,5), todos clasifican casi todo como `Si` (especificidad cercana a 0), igual que el RZero
 
 ## Tratamiento del desbalanceo
 
-Se repite la regresión logística con submuestreo y sobremuestreo:
+Repetimos la regresión logística con submuestreo y sobremuestreo
 
 ```{r desbalanceo, warning=FALSE}
 control_down <- trainControl(method = "cv", number = 5, classProbs = TRUE,
@@ -225,21 +233,21 @@ control_down <- trainControl(method = "cv", number = 5, classProbs = TRUE,
 control_up   <- trainControl(method = "cv", number = 5, classProbs = TRUE,
                              summaryFunction = twoClassSummary, sampling = "up")
 
-set.seed(2026)
+
 glm_down <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "glm",
                   metric = "ROC", trControl = control_down)
-set.seed(2026)
+
 glm_up   <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "glm",
                   metric = "ROC", trControl = control_up)
 
 summary(resamples(list(Original = modelo_glm, Down = glm_down, Up = glm_up)))
 ```
 
-El AUC apenas cambia, pero sensibilidad y especificidad quedan **equilibradas** (≈ 0,6 cada una): el modelo ya identifica parte de la clase minoritaria.
+El AUC apenas cambia, pero sensibilidad y especificidad quedan equilibradas (aprox 0,6 cada una): el modelo ya identifica parte de la clase minoritaria
 
 ## Selección de variables
 
-**Wrapper:** eliminación recursiva (`rfe`) con regresión logística, guiada por la ROC. **Bloque de tratamiento:** se comprueba si el modelo depende de él.
+**Wrapper:** eliminación recursiva (`rfe`) con regresión logística, guiada por la ROC. **Bloque de tratamiento:** se comprueba si el modelo depende de él
 
 ```{r seleccion, warning=FALSE}
 funciones <- lrFuncs
@@ -268,7 +276,7 @@ summary(resamples(list(Todas = modelo_glm, Seleccionadas = glm_sel,
                        Sin_tratamiento = glm_sin_trat)), metric = "ROC")
 ```
 
-Con las **`r length(variables_sel)` variables seleccionadas** el AUC mejora ligeramente frente a usar las 89, y quitar el bloque de tratamiento **no cambia** el resultado: no hay fuga de información.
+Con las `r length(variables_sel)` variables seleccionadas el AUC mejora ligeramente frente a usar las 89, y quitar el bloque de tratamiento **no cambia** el resultado: no hay fuga de información.
 
 ## Evaluación sobre el conjunto de test
 
@@ -296,8 +304,9 @@ performance(pred_roc, "auc")@y.values[[1]]
 plot(varImp(glm_sel), top = 15, main = "Importancia de las variables (logística)")
 ```
 
-En test, el AUC es de ≈ 0,66, coherente con la validación cruzada. Con el umbral de 0,1 la *balanced accuracy* sube de 0,5 a ≈ 0,63 (sensibilidad 0,76 y especificidad 0,50). Las variables más importantes son el estrés laboral, la tristeza, los antecedentes familiares, la ansiedad y el apoyo social. **Conclusión:** existe una señal real pero débil, y los modelos sencillos funcionan mejor que los complejos.
+En test, el AUC es de aprox 0,66, coherente con la validación cruzada. Con el umbral de 0,1 la accuracy sube de 0,5 a aprox 0,63 (sensibilidad 0,76 y especificidad 0,
 
+50). Las variables más importantes son el estrés laboral, la tristeza, los antecedentes familiares, la ansiedad y el apoyo social. **Conclusión:** existe una señal real pero es muy débil, y los modelos sencillos funcionan mejor que otros mas complejos.
 
 # Análisis no supervisado
 
