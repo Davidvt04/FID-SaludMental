@@ -315,3 +315,18 @@ Se buscan grupos de personas con perfiles parecidos usando las **`r length(predi
 ```{r datos-no-supervisado}
 datos_esc <- scale(datos_raw[, predictoras_num])
 ```
+
+## Reducción de la dimensionalidad: PCA
+
+```{r pca}
+pca <- prcomp(datos_raw[, predictoras_num], scale = TRUE)
+summary(pca)$importance[, 1:6]
+
+var_acum <- summary(pca)$importance[3, ]
+plot(var_acum, type = "b", pch = 19, ylim = c(0, 1),
+     xlab = "Componente principal", ylab = "Varianza acumulada", main = "PCA")
+abline(h = 0.9, col = "red", lty = 2)
+
+# Componentes necesarias para el 90 %
+which(var_acum >= 0.9)[1]
+```
