@@ -332,3 +332,41 @@ which(var_acum >= 0.9)[1]
 ```
 
 cada componente explica solo un aproximadamente 3 % de la varianza y hacen falta `r which(var_acum >= 0.9)[1]` para llegar al 90: como las variables están incorreladas, **el PCA no permite reducir la dimensionalidad**.
+
+## k-means
+
+```{r kmeans-codo, warning=FALSE}
+wss <- sapply(1:10, function(k)
+  kmeans(datos_esc, centers = k, nstart = 20, iter.max = 50)$tot.withinss)
+plot(1:10, wss, type = "b", pch = 19, xlab = "k", ylab = "WSS", main = "Método del codo")
+
+# Silhouette media para k = 2..6
+muestra <- sample(nrow(datos_esc), 2000)
+sil <- sapply(2:6, function(k) {
+  km <- kmeans(datos_esc, centers = k, nstart = 20, iter.max = 50)
+  mean(silhouette(km$cluster[muestra], dist(datos_esc[muestra, ]))[, 3])
+})
+data.frame(k = 2:6, silhouette = round(sil, 3))
+```
+
+La WSS baja de forma casi lineal (no apreciamos ningún codo) y la silhouette es demasiado baja (0,04) para cualquier k: concluimos que no hay grupos definidos. Analicemos k = 2, el que tiene la mayor silhouette:
+
+```{r kmeans-k2, warning=FALSE}
+set.seed(2026)
+km2 <- kmeans(datos_esc, centers = 2, nstart = 20, iter.max = 50)
+km2$size
+km2$betweenss / km2$totss      # separación (BSS / TSS)
+
+# Validación externa: clúster frente a la variable objetivo
+round(100 * prop.table(table(Cluster = km2$cluster,
+                             Objetivo = datos_raw$Has_Mental_Health_Issue), 1), 1)
+
+# Variable que más diferencia los centroides
+centroides <- aggregate(datos_raw[, predictoras_num], by = list(Cluster = km2$cluster), mean)
+dif <- sapply(predictoras_num, function(v) abs(diff(centroides[[v]])) / sd(datos_raw[[v]]))
+round(head(sort(dif, decreasing = TRUE), 5), 2)
+```
+
+Los dos grupos explican solo un 3 % de la variabilidad, **no se corresponden con la variable objetivo** (el 92 % de `Si` en ambos) y se forman casi únicamente por una variable binaria (`On_Medication`).
+
+## Clustering jerárquico
