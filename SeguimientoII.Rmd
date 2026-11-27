@@ -197,6 +197,40 @@ modelo_arbol$bestTune
 modelo_knn$bestTune
 modelo_rf$bestTune
 ```
+## Comparación de los modelos
+
+```{r comparacion}
+comparacion <- resamples(list(GLM = modelo_glm, Arbol = modelo_arbol,
+                              KNN = modelo_knn, RF = modelo_rf))
+summary(comparacion)
+bwplot(comparacion, metric = "ROC")
+```
+
+La **regresión logística** obtiene el mejor AUC (≈ 0,65), por encima de los modelos más complejos. Con el umbral por defecto (0,5), todos clasifican casi todo como `Si` (especificidad cercana a 0), igual que el ZeroR.
+
+## Tratamiento del desbalanceo
+
+Se repite la regresión logística con submuestreo y sobremuestreo:
+
+```{r desbalanceo, warning=FALSE}
+control_down <- trainControl(method = "cv", number = 5, classProbs = TRUE,
+                             summaryFunction = twoClassSummary, sampling = "down")
+control_up   <- trainControl(method = "cv", number = 5, classProbs = TRUE,
+                             summaryFunction = twoClassSummary, sampling = "up")
+
+set.seed(2026)
+glm_down <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "glm",
+                  metric = "ROC", trControl = control_down)
+set.seed(2026)
+glm_up   <- train(Has_Mental_Health_Issue ~ ., data = train_p, method = "glm",
+                  metric = "ROC", trControl = control_up)
+
+summary(resamples(list(Original = modelo_glm, Down = glm_down, Up = glm_up)))
+```
+
+El AUC apenas cambia, pero sensibilidad y especificidad quedan **equilibradas** (≈ 0,6 cada una): el modelo ya identifica parte de la clase minoritaria.
+
+
 # Análisis no supervisado
 
 Se buscan grupos de personas con perfiles parecidos usando las **`r length(predictoras_num)` predictoras numéricas estandarizadas**, sin usar la variable objetivo.
