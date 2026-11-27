@@ -330,3 +330,5 @@ abline(h = 0.9, col = "red", lty = 2)
 # Componentes necesarias para el 90 %
 which(var_acum >= 0.9)[1]
 ```
+
+cada componente explica solo un aproximadamente 3 % de la varianza y hacen falta `r which(var_acum >= 0.9)[1]` para llegar al 90: como las variables están incorreladas, **el PCA no permite reducir la dimensionalidad**.
