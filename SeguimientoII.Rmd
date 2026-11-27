@@ -263,6 +263,34 @@ summary(resamples(list(Todas = modelo_glm, Seleccionadas = glm_sel,
 
 Con las **`r length(variables_sel)` variables seleccionadas** el AUC mejora ligeramente frente a usar las 89, y quitar el bloque de tratamiento **no cambia** el resultado: no hay fuga de información.
 
+## Evaluación sobre el conjunto de test
+
+Modelo final: **regresión logística con las variables seleccionadas**. Como predice casi siempre `Si` con el umbral de 0,5, se **baja el umbral** para la clase `No` ("dar la vuelta al modelo"):
+
+```{r evaluacion-test}
+prob_no <- predict(glm_sel, test_p, type = "prob")$No
+
+# Umbral por defecto (0,5)
+pred_50 <- factor(ifelse(prob_no >= 0.5, "No", "Si"), levels = c("Si", "No"))
+confusionMatrix(pred_50, test_p$Has_Mental_Health_Issue, positive = "Si")$byClass[c(1, 2, 11)]
+
+# Umbral ajustado (0,1)
+pred_10 <- factor(ifelse(prob_no >= 0.1, "No", "Si"), levels = c("Si", "No"))
+confusionMatrix(pred_10, test_p$Has_Mental_Health_Issue, positive = "Si")
+
+# Curva ROC y AUC en test
+pred_roc <- prediction(1 - prob_no, test_p$Has_Mental_Health_Issue == "Si")
+plot(performance(pred_roc, "tpr", "fpr"), main = "Curva ROC en test")
+abline(0, 1, lty = 2)
+performance(pred_roc, "auc")@y.values[[1]]
+```
+
+```{r importancia}
+plot(varImp(glm_sel), top = 15, main = "Importancia de las variables (logística)")
+```
+
+En test, el AUC es de ≈ 0,66, coherente con la validación cruzada. Con el umbral de 0,1 la *balanced accuracy* sube de 0,5 a ≈ 0,63 (sensibilidad 0,76 y especificidad 0,50). Las variables más importantes son el estrés laboral, la tristeza, los antecedentes familiares, la ansiedad y el apoyo social. **Conclusión:** existe una señal real pero débil, y los modelos sencillos funcionan mejor que los complejos.
+
 
 # Análisis no supervisado
 
