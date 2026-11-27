@@ -49,3 +49,38 @@ set.seed(2026)
 datos_raw <- read.csv("data/mental_health.csv", stringsAsFactors = FALSE)
 dim(datos_raw)
 ```
+
+# Análisis supervisado
+
+## Preparación de los datos
+
+Se reutiliza la división del Seguimiento I (80 % entrenamiento, 20 % test, estratificada) y se aplica el preprocesado previsto, **aprendido solo con el entrenamiento**: one-hot de las categóricas (`dummyVars`) y estandarización (`preProcess`).
+
+```{r preparacion}
+datos <- datos_raw
+datos$Has_Mental_Health_Issue <- factor(datos$Has_Mental_Health_Issue,
+                                        levels = c(1, 0), labels = c("Si", "No"))
+
+set.seed(2026)
+indices <- createDataPartition(datos$Has_Mental_Health_Issue, p = 0.8, list = FALSE)
+train <- datos[indices, ]
+test  <- datos[-indices, ]
+
+# One-hot encoding
+dummy  <- dummyVars(Has_Mental_Health_Issue ~ ., data = train)
+trainX <- as.data.frame(predict(dummy, newdata = train))
+testX  <- as.data.frame(predict(dummy, newdata = test))
+
+# Estandarización (media 0, desviación 1)
+escalado <- preProcess(trainX, method = c("center", "scale"))
+trainX <- predict(escalado, trainX)
+testX  <- predict(escalado, testX)
+
+# Nombres de columna válidos para las fórmulas (p. ej. "GenderPrefer not to say")
+names(trainX) <- make.names(names(trainX))
+names(testX)  <- make.names(names(testX))
+
+train_p <- cbind(Has_Mental_Health_Issue = train$Has_Mental_Health_Issue, trainX)
+test_p  <- cbind(Has_Mental_Health_Issue = test$Has_Mental_Health_Issue, testX)
+dim(train_p)
+```
