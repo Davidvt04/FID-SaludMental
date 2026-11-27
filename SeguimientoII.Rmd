@@ -230,6 +230,39 @@ summary(resamples(list(Original = modelo_glm, Down = glm_down, Up = glm_up)))
 
 El AUC apenas cambia, pero sensibilidad y especificidad quedan **equilibradas** (≈ 0,6 cada una): el modelo ya identifica parte de la clase minoritaria.
 
+## Selección de variables
+
+**Wrapper:** eliminación recursiva (`rfe`) con regresión logística, guiada por la ROC. **Bloque de tratamiento:** se comprueba si el modelo depende de él.
+
+```{r seleccion, warning=FALSE}
+funciones <- lrFuncs
+funciones$summary <- twoClassSummary   # para elegir por ROC
+
+set.seed(2026)
+rfe_res <- rfe(x = train_p[, -1], y = train_p$Has_Mental_Health_Issue,
+               sizes = c(5, 10, 20, 40), metric = "ROC",
+               rfeControl = rfeControl(functions = funciones, method = "cv", number = 5))
+rfe_res
+variables_sel <- predictors(rfe_res)
+
+# Logística con las variables seleccionadas
+set.seed(2026)
+glm_sel <- train(Has_Mental_Health_Issue ~ .,
+                 data = train_p[, c("Has_Mental_Health_Issue", variables_sel)],
+                 method = "glm", metric = "ROC", trControl = control)
+
+# Logística sin el bloque de tratamiento
+set.seed(2026)
+glm_sin_trat <- train(Has_Mental_Health_Issue ~ .,
+                      data = train_p[, setdiff(names(train_p), tratamiento)],
+                      method = "glm", metric = "ROC", trControl = control)
+
+summary(resamples(list(Todas = modelo_glm, Seleccionadas = glm_sel,
+                       Sin_tratamiento = glm_sin_trat)), metric = "ROC")
+```
+
+Con las **`r length(variables_sel)` variables seleccionadas** el AUC mejora ligeramente frente a usar las 89, y quitar el bloque de tratamiento **no cambia** el resultado: no hay fuga de información.
+
 
 # Análisis no supervisado
 
