@@ -76,11 +76,28 @@ En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con u
 
 # Pipeline software de análisis
 
-<!-- INCLUIR AQUI CADA SECCION EN EL ORDEN DEL PROCESO KDD-->
+```{r child = "secciones/01_datos_eda.Rmd"}
+```
+
+```{r child = "secciones/02_preprocesado.Rmd"}
+```
+
+```{r child = "secciones/03_supervisado.Rmd"}
+```
+
+```{r child = "secciones/04_seleccion_variables.Rmd"}
+```
+
+```{r child = "secciones/05_evaluacion_interpretacion.Rmd"}
+```
+
+```{r child = "secciones/06_no_supervisado.Rmd"}
+```
 
 # Conclusiones
 
 # IA utilizada
+  - Ayuda a la redacción de informes en markdown y división y estructuración del proyecto en secciones.
 
 # Bibliografía
 
