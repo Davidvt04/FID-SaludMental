@@ -1,0 +1,102 @@
+---
+title: "Salud mental y estilo de vida: análisis de la Global Mental Health & Lifestyle Survey"
+subtitle: "Fundamentos de Ingeniería de Datos · Global Mental Health & Lifestyle Survey"
+author: "Grupo 1: Elena de los Santos Barrera, David Valencia Toscano y Beatriz Vela Moscoso"
+date: "`r format(Sys.Date(), '%d/%m/%Y')`"
+lang: es
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float:
+      collapsed: false
+    number_sections: true
+    code_folding: show
+    theme: flatly
+    highlight: tango
+    fig_caption: true
+---
+
+```{r setup, include=FALSE}
+if (.Platform$OS.type == "windows" && !isTRUE(l10n_info()[["UTF-8"]])) {
+  invisible(Sys.setlocale("LC_CTYPE", "Spanish_Spain.utf8"))
+}
+# Opciones comunes de todos los bloques de código
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.width = 9, fig.height = 5,
+                      out.width = "95%")
+options(width = 110, scipen = 999, dplyr.summarise.inform = FALSE)
+
+knitr::opts_knit$set(root.dir = normalizePath("."))
+```
+
+```{r librerias, code = readLines("R/configuracion.R")}
+```
+
+# Resumen {.unnumbered}
+
+# Introducción
+
+## Antecedentes
+
+Según la Organización Mundial de la Salud (OMS, 2022), en 2019 aproximadamente 970 millones de personas sufrían algún trastorno mental, como ansiedad y depresión. 
+
+La salud mental se puede relacionar con diversos factores: sociodemográficos (edad, ingresos, estado civil...), laborales (estrés, acoso, conciliación...),  estilo de vida (sueño, ejercicio, alcohol, tabaco, uso de pantallas, redes sociales...), clínicos (antecedentes familiares, traumas...) y sociales (apoyo social, soledad...). Muchos de esos factores se recogen en el dataset que se analiza en este estudio, donde buscamos aplicar técnicas vistas en la asignatura Fundamentos de Ingeniería de Datos para detectar a personas en riesgo.
+
+## Motivación
+
+Nuestro conjunto de datos *Global Mental Health & Lifestyle Survey*, publicado en Kaggle, reúne en una única tabla 50 características para 10.000 personas (simuladas, los valores se han generado artificialmente). La variable objetivo indica la **probable presencia** de un problema de salud mental y se calculó con una puntuación de riesgo probabilística a partir de los síntomas, el estrés, los antecedentes y los factores sociales. En este estudio queremos aplicar el ciclo completo aprendido en la asignatura: inspección y limpieza, análisis exploratorio, preprocesado, aprendizaje supervisado y no supervisado, y evaluación. 
+
+Se plantean inicialmente dos dificultades reales: el gran desbalanceo de la variable objetivo (92,2 % frente a 7,8 %) y el riesgo de fuga de información a partir de variables como el diagnóstico previo, la terapia o la medicación.
+
+Como los datos son simulados, nuestro estudio se orienta a  comprobar si nuestro análisis es capaz de recuperar los factores relevantes sin conocerlos de antemano, que son aquellos usados por el generador para crear la variable objetivo. Además, queremos destacar un error frecuente: el notebook de Kaggle que acompaña a estos datos presenta una *accuracy* del 92,15 % como prueba de una gran capacidad predictiva, pero realmente ese porcentaje es el resultado de predecir siempre la clase mayoritaria, como un ZeroR. 
+
+## Objetivo y preguntas de investigación
+
+El objetivo de nuestro estudio es intentar predecir si una persona presenta un problema de salud mental a partir de sus características, identificando además qué factores influyen. Para abordarlo seguiremos el proceso de extracción de conocimiento (KDD) y plantearemos una pregunta por cada fase:
+
+| Fase del proceso KDD | Pregunta de investigación |
+|:-----------------------------------|:-----------------------------------|
+| Selección y comprensión de los datos | **P1.** ¿Qué información recoge la encuesta y qué calidad tienen los datos? |
+| Preprocesado y exploración | **P2.** ¿Qué variables se relacionan con presentar un problema de salud mental y cuáles no? |
+| Transformación y reducción | **P3.** ¿Se puede reducir el número de variables sin perder información? |
+| Minería de datos: aprendizaje supervisado | **P4.** ¿Qué modelo clasifica mejor a las personas que presentan un problema? |
+| Minería de datos: aprendizaje no supervisado | **P5.** ¿Existen grupos de personas con perfiles parecidos? |
+| Evaluación e interpretación | **P6.** ¿Cómo evaluamos los modelos con clases tan desbalanceadas y qué conocimiento podemos extraer de ellos? |
+
+Además de estas preguntas técnicas, planteamos tres **preguntas de fondo** sobre la salud mental:
+
+- **F1.** ¿Qué tipo de factores (personales, laborales, hábitos, síntomas, clínicos o sociales) se asocia más con presentar un problema?
+- **F2.** ¿Influyen los hábitos de vida que una persona puede cambiar, como el sueño, el ejercicio o el uso de pantallas y redes sociales?
+- **F3.** ¿Sirve un modelo así para priorizar a quién atender?
+
+## Pipeline de análisis
+
+En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con una pregunta para cada una: (1) **selección y comprensión** de los datos (P1); (2) **preprocesado y exploración** (P2); (3) **transformación y reducción** de la dimensión (P3); (4) **minería de datos supervisada**, para clasificar a las personas según presenten o no un problema (P4); (5) **minería de datos no supervisada**, para buscar grupos y patrones sin usar la variable objetivo (P5); y (6) **evaluación e interpretación** de los resultados (P6). Las preguntas de fondo (F1–F3) se responderán a partir de los resultados globales.
+
+# Pipeline software de análisis
+
+<!-- INCLUIR AQUI CADA SECCION EN EL ORDEN DEL PROCESO KDD-->
+
+# Conclusiones
+
+# IA utilizada
+
+# Bibliografía
+
+**Datos**
+
+- *Global Mental Health and Lifestyle Survey Dataset* (s. f.). Conjunto de datos de Kaggle (`global-mental-health-and-lifestyle-survey-dataset`), descargado desde la pestaña *Input* del notebook siguiente.
+- Lalit (2025). *Global Mental Health & Lifestyle Survey – 92.15% Accuracy* [notebook]. Kaggle. <https://www.kaggle.com/code/lalit7881/global-mental-health-lifestyle-survey-92-15/input?scriptVersionId=294778087>
+
+**Contexto**
+
+- Organización Mundial de la Salud (2022). *World mental health report: transforming mental health for all*. Ginebra: OMS. <https://www.who.int/publications/i/item/9789240049338>
+
+**Métodos**
+
+- Fayyad, U., Piatetsky-Shapiro, G. y Smyth, P. (1996). From data mining to knowledge discovery in databases. *AI Magazine*, 17(3), 37–54.
+
+**Material de la asignatura**
+
+- Apuntes y prácticas de Fundamentos de Ingeniería de Datos.
