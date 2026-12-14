@@ -94,6 +94,9 @@ En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con u
 ```{r child = "secciones/06_no_supervisado.Rmd"}
 ```
 
+```{r child = "secciones/07_discusion.Rmd"}
+```
+
 # Conclusiones
 
 # IA utilizada
