@@ -1,0 +1,194 @@
+## Datos y análisis exploratorio
+
+### Descripción de los datos
+
+- **Nombre:** Global Mental Health & Lifestyle Survey.
+- **Fuente:** Kaggle (enlace en la Bibliografía).
+- **Fichero:** `data/mental_health.csv`.
+- **Naturaleza:** datos **simulados**. La fuente indica que se generaron artificialmente para practicar aprendizaje automático y que no corresponden a personas reales.
+
+```{r carga-datos}
+# Carga del fichero original (las cadenas se mantienen como texto para inspeccionarlas)
+datos_raw <- read.csv("data/mental_health.csv", stringsAsFactors = FALSE)
+
+# Dimensiones: observaciones (personas) y variables
+dim(datos_raw)
+
+# Vista compacta de la estructura: tipo y primeros valores de cada columna
+glimpse(datos_raw)
+```
+
+El fichero contiene **`r fmt(nrow(datos_raw), 0)` encuestados** (uno por fila) y **`r ncol(datos_raw)` variables**: 50 predictoras y la variable objetivo `Has_Mental_Health_Issue`. Las agrupamos en siete bloques temáticos:
+
+```{r bloques}
+# Bloques temáticos de las predictoras 
+bloques <- list(
+  Sociodemograficos = c("Age", "Gender", "Country", "Education", "Marital_Status", "Income_Level"),
+  Laborales         = c("Employment_Status", "Work_Hours_Per_Week", "Remote_Work", "Job_Satisfaction",
+                        "Work_Stress_Level", "Work_Life_Balance", "Ever_Bullied_At_Work",
+                        "Company_Mental_Health_Support"),
+  Estilo_de_vida    = c("Exercise_Per_Week", "Sleep_Hours_Night", "Caffeine_Drinks_Day",
+                        "Alcohol_Frequency", "Smoking", "Screen_Time_Hours_Day",
+                        "Social_Media_Hours_Day", "Hobby_Time_Hours_Week", "Diet_Quality",
+                        "Financial_Stress"),
+  Sintomas          = c("Feeling_Sad_Down", "Loss_Of_Interest", "Sleep_Trouble", "Fatigue",
+                        "Poor_Appetite_Or_Overeating", "Feeling_Worthless",
+                        "Concentration_Difficulty", "Anxious_Nervous", "Panic_Attacks",
+                        "Mood_Swings", "Irritability", "Obsessive_Thoughts", "Compulsive_Behavior"),
+  Riesgo_clinico    = c("Self_Harm_Thoughts", "Suicidal_Thoughts",
+                        "Family_History_Mental_Illness", "Trauma_History"),
+  Tratamiento       = c("Previously_Diagnosed", "Ever_Sought_Treatment", "On_Therapy_Now",
+                        "On_Medication"),
+  Entorno_social    = c("Social_Support", "Close_Friends_Count", "Feel_Understood", "Loneliness",
+                        "Discuss_Mental_Health")
+)
+objetivo <- "Has_Mental_Health_Issue"
+
+# Comprobación: los bloques cubren exactamente las 50 predictoras
+stopifnot(setequal(unlist(bloques), setdiff(names(datos_raw), objetivo)))
+
+# Clasificación de las predictoras según su tipo
+predictoras    <- setdiff(names(datos_raw), objetivo)
+categoricas    <- predictoras[sapply(datos_raw[predictoras], is.character)]
+binarias       <- predictoras[sapply(datos_raw[predictoras], function(x) is.numeric(x) && all(x %in% 0:1))]
+numericas      <- setdiff(predictoras, c(categoricas, binarias))   # continuas, recuentos y escalas
+sintomas       <- setdiff(bloques$Sintomas, "Panic_Attacks")      # los 12 síntomas de 0 a 10
+
+# Tabla resumen: bloque, número de variables y tipos que contiene
+tibble(Bloque = names(bloques),
+       `Nº variables` = lengths(bloques),
+       Numéricas  = sapply(bloques, function(b) sum(b %in% numericas)),
+       Binarias   = sapply(bloques, function(b) sum(b %in% binarias)),
+       Categóricas = sapply(bloques, function(b) sum(b %in% categoricas)),
+       Variables  = sapply(bloques, paste, collapse = ", ")) %>%
+  kable(caption = "Bloques de variables predictoras y tipo de cada una")
+```
+
+Hay `r length(numericas)` predictoras numéricas (edad, horas, recuentos y escalas de 1 a 10 o de 0 a 10), `r length(binarias)` binarias (0/1) y `r length(categoricas)` categóricas, algunas nominales (género, país) y otras ordinales (estudios, ingresos, frecuencia de ejercicio o de alcohol). La variable objetivo vale 1 si es **probable** que la persona tenga un problema de salud mental y 0 si no se detecta ningún problema significativo. No es una respuesta de la persona ni un diagnóstico: según la fuente, se generó con una puntuación de riesgo probabilística a partir de los síntomas, el estrés, los antecedentes y los factores sociales.
+
+Significado de los valores, según la descripción del conjunto de datos en Kaggle:
+
+| Tipo | Valores | Ejemplos |
+|:-----------------|:--------------------------|:--------------------------|
+| Escalas de intensidad o acuerdo | De 0 (nada o nunca) a 10 (extremo o siempre); algunas van de 1 a 10 | Síntomas, estrés laboral, satisfacción laboral, conciliación, apoyo social, soledad |
+| Binarias | 0 = No, 1 = Sí | Antecedentes familiares, traumas, ideas de autolesión o suicidas, terapia, medicación |
+| Frecuencias y recuentos | `Panic_Attacks`: de 0 (ninguno) a 4 (más frecuentes); `Close_Friends_Count`: de 0 a 15 amigos | Ataques de pánico, amigos cercanos |
+| Continuas | Años u horas | Edad, horas de sueño por noche, horas de trabajo semanales, horas de pantalla al día |
+
+### Calidad de los datos
+
+> **Fase KDD: selección y comprensión de los datos. Responde a P1.**
+
+Antes de analizar nada comprobamos ausentes, duplicados, valores fuera de rango, inconsistencias lógicas y variables con varianza casi nula.
+
+```{r calidad}
+# Valores ausentes y filas duplicadas
+c(ausentes = sum(is.na(datos_raw)), duplicados = sum(duplicated(datos_raw)))
+
+# Valores fuera de la escala declarada
+c(sintomas_fuera_0_10 = sum(datos_raw[sintomas] < 0 | datos_raw[sintomas] > 10),
+  panico_fuera_0_4    = sum(datos_raw$Panic_Attacks < 0 | datos_raw$Panic_Attacks > 4),
+  objetivo_no_binario = sum(!datos_raw[[objetivo]] %in% 0:1))
+
+# Rango de algunas variables continuas para detectar valores imposibles
+sapply(datos_raw[c("Age", "Work_Hours_Per_Week", "Sleep_Hours_Night",
+                   "Screen_Time_Hours_Day", "Social_Media_Hours_Day")], range)
+
+# Posibles inconsistencias lógicas entre variables
+inconsistencias <- c(
+  desempleados_con_horas  = sum(datos_raw$Employment_Status == "Unemployed" & datos_raw$Work_Hours_Per_Week > 0),
+  estudiantes_con_horas   = sum(datos_raw$Employment_Status == "Student" & datos_raw$Work_Hours_Per_Week > 0),
+  redes_mas_que_pantalla  = sum(datos_raw$Social_Media_Hours_Day > datos_raw$Screen_Time_Hours_Day),
+  terapia_sin_buscar_ayuda = sum(datos_raw$On_Therapy_Now == 1 & datos_raw$Ever_Sought_Treatment == 0))
+inconsistencias
+
+# Variables con varianza casi nula (caret)
+nearZeroVar(datos_raw, names = TRUE)
+```
+
+**Respuesta.** No hay valores ausentes, duplicados, valores fuera de escala ni variables con varianza casi nula, así que no hace falta imputar ni eliminar variables. Sí aparecen inconsistencias lógicas: todos los desempleados (`r fmt(inconsistencias[["desempleados_con_horas"]], 0)`) y todos los estudiantes (`r fmt(inconsistencias[["estudiantes_con_horas"]], 0)`) declaran horas de trabajo, `r fmt(inconsistencias[["redes_mas_que_pantalla"]], 0)` personas declaran más horas de redes sociales que de pantalla total y `r fmt(inconsistencias[["terapia_sin_buscar_ayuda"]], 0)` están en terapia sin haber buscado nunca tratamiento. Algún caso aislado podría tener explicación (un desempleado puede hacer trabajos ocasionales), pero su volumen indica que las variables se generaron de forma independiente entre sí, lo que indica que el conjunto es sintético, como confirma la propia fuente. No eliminamos estos registros, porque afectan a una parte muy grande de la muestra, y lo tenemos en cuenta como limitación.
+
+### Estadísticos descriptivos
+
+```{r descriptivos}
+# Media, desviación típica, mínimo, mediana y máximo de las predictoras numéricas
+datos_raw %>%
+  select(all_of(numericas)) %>%
+  pivot_longer(everything(), names_to = "Variable") %>%
+  group_by(Variable) %>%
+  summarise(Media = mean(value), DE = sd(value), Mín = min(value),
+            Mediana = median(value), Máx = max(value)) %>%
+  kable(digits = 2, caption = "Estadísticos descriptivos de las predictoras numéricas")
+```
+
+```{r barras-categoricas, fig.height=9}
+# Frecuencia de cada categoría en las variables categóricas (formato largo + facetas)
+datos_raw %>%
+  select(all_of(categoricas)) %>%
+  pivot_longer(everything(), names_to = "Variable", values_to = "Categoria") %>%
+  count(Variable, Categoria) %>%
+  ggplot(aes(x = reorder(Categoria, n), y = n)) +
+  geom_col(fill = "#2c7fb8") +
+  coord_flip() +
+  facet_wrap(~ Variable, scales = "free", ncol = 3) +
+  labs(title = "Frecuencia de cada categoría en las variables categóricas",
+       x = NULL, y = "Número de personas") +
+  theme_minimal() +
+  theme(axis.text.y = element_text(size = 8))
+```
+
+La edad media es de `r fmt(mean(datos_raw$Age), 1)` años, se duermen de media `r fmt(mean(datos_raw$Sleep_Hours_Night), 1)` horas y el estrés laboral medio es de `r fmt(mean(datos_raw$Work_Stress_Level), 1)` sobre 10. Las categorías están razonablemente repartidas; solo hay grupos pequeños en «Prefer not to say» y «Non-binary» (género), «Widowed» (estado civil) y «PhD» (estudios). No hay erratas ni variantes de escritura de una misma categoría, por lo que **no hace falta unificar categorías**.
+
+### Variable objetivo y desbalanceo
+
+```{r objetivo, fig.height=4}
+# Frecuencia y porcentaje de cada clase
+tabla_obj <- table(datos_raw[[objetivo]])
+tabla_obj
+round(100 * prop.table(tabla_obj), 2)
+
+# Diagrama de barras con el porcentaje sobre cada barra
+as.data.frame(tabla_obj) %>%
+  mutate(Clase = factor(Var1, levels = c(0, 1), labels = c("No presenta (0)", "Presenta (1)")),
+         Pct = Freq / sum(Freq)) %>%
+  ggplot(aes(Clase, Freq, fill = Clase)) +
+  geom_col(show.legend = FALSE, width = .6) +
+  geom_text(aes(label = pct(Pct)), vjust = -.4) +
+  scale_fill_manual(values = c("#d95f02", "#1b9e77")) +
+  labs(title = "Distribución de la variable objetivo", x = NULL, y = "Número de personas") +
+  theme_minimal()
+
+prop_si <- mean(datos_raw[[objetivo]] == 1)   # proporción de la clase mayoritaria
+```
+
+El `r pct(prop_si, 2)` de los encuestados presenta un problema y solo el `r pct(1 - prop_si, 2)` no lo hace. **Consecuencia:** un modelo que respondiera siempre «sí» (ZeroR) tendría un `r pct(prop_si, 1)` de *accuracy* sin aprender nada. Por eso evaluaremos con **AUC**, **sensibilidad**, **especificidad** y ***balanced accuracy*** (media de las dos anteriores, que vale 0,5 para el ZeroR), y prestaremos especial atención a la clase minoritaria.
+
+Analizamos cuántas personas tienen antecedentes familiares de enfermedad mental con un gráfico de tarta, ya que es una de las variables más asociadas con la objetivo:
+
+```{r tarta-antecedentes, fig.height=4.5}
+# Reparto de la muestra según los antecedentes familiares (gráfico de tarta)
+antecedentes <- datos_raw %>%
+  count(Antecedentes = factor(Family_History_Mental_Illness, levels = 0:1,
+                              labels = c("Sin antecedentes", "Con antecedentes"))) %>%
+  mutate(Pct = n / sum(n))
+
+ggplot(antecedentes, aes(x = "", y = n, fill = Antecedentes)) +
+  geom_col(width = 1, colour = "white") +
+  coord_polar(theta = "y") +                       # convierte la barra apilada en tarta
+  geom_text(aes(label = paste0(fmt(n, 0), "\n(", pct(Pct), ")")),
+            position = position_stack(vjust = .5), colour = "white", size = 4.5) +
+  scale_fill_manual(values = c("#7570b3", "#e7298a")) +
+  labs(title = "Antecedentes familiares de enfermedad mental", x = NULL, y = NULL) +
+  theme_void()
+
+# ¿Cambia el porcentaje que presenta un problema según los antecedentes?
+datos_raw %>%
+  group_by(Antecedentes = Family_History_Mental_Illness) %>%
+  summarise(Personas = n(), `% presenta problema` = round(100 * mean(Has_Mental_Health_Issue), 2))
+```
+
+```{r antecedentes-cifras, include=FALSE}
+pct_ant <- tapply(datos_raw[[objetivo]], datos_raw$Family_History_Mental_Illness, mean)
+```
+
+Aproximadamente `r pct(antecedentes$Pct[2])` de los encuestados tiene antecedentes familiares. Entre ellos, el `r pct(pct_ant[["1"]])` presenta un problema, frente al `r pct(pct_ant[["0"]])` de quienes no los tienen: la diferencia va en el sentido esperado pero es de solo `r fmt(100 * (pct_ant[["1"]] - pct_ant[["0"]]), 1)` puntos porcentuales.
