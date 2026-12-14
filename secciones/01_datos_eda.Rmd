@@ -69,7 +69,7 @@ Hay `r length(numericas)` predictoras numéricas (edad, horas, recuentos y escal
 Significado de los valores, según la descripción del conjunto de datos en Kaggle:
 
 | Tipo | Valores | Ejemplos |
-|:-----------------|:--------------------------|:--------------------------|
+|:---|:---|:---|
 | Escalas de intensidad o acuerdo | De 0 (nada o nunca) a 10 (extremo o siempre); algunas van de 1 a 10 | Síntomas, estrés laboral, satisfacción laboral, conciliación, apoyo social, soledad |
 | Binarias | 0 = No, 1 = Sí | Antecedentes familiares, traumas, ideas de autolesión o suicidas, terapia, medicación |
 | Frecuencias y recuentos | `Panic_Attacks`: de 0 (ninguno) a 4 (más frecuentes); `Close_Friends_Count`: de 0 a 15 amigos | Ataques de pánico, amigos cercanos |
@@ -192,3 +192,160 @@ pct_ant <- tapply(datos_raw[[objetivo]], datos_raw$Family_History_Mental_Illness
 ```
 
 Aproximadamente `r pct(antecedentes$Pct[2])` de los encuestados tiene antecedentes familiares. Entre ellos, el `r pct(pct_ant[["1"]])` presenta un problema, frente al `r pct(pct_ant[["0"]])` de quienes no los tienen: la diferencia va en el sentido esperado pero es de solo `r fmt(100 * (pct_ant[["1"]] - pct_ant[["0"]]), 1)` puntos porcentuales.
+
+### Distribuciones y valores atípicos
+
+```{r histogramas-numericas, fig.height=7}
+# Histogramas de las predictoras numéricas (formato largo + una faceta por variable)
+datos_raw %>%
+  select(all_of(numericas)) %>%
+  pivot_longer(everything()) %>%
+  ggplot(aes(value)) +
+  geom_histogram(bins = 20, fill = "#2c7fb8", colour = "white") +
+  facet_wrap(~ name, scales = "free", ncol = 6) +
+  labs(title = "Distribución de las predictoras numéricas", x = "Valor", y = "Frecuencia") +
+  theme_minimal(base_size = 9)
+```
+
+```{r atipicos}
+# Variables continuas o de recuento (las escalas 0-10 no pueden tener atípicos reales)
+continuas <- c("Age", "Work_Hours_Per_Week", "Sleep_Hours_Night", "Caffeine_Drinks_Day",
+               "Screen_Time_Hours_Day", "Social_Media_Hours_Day", "Hobby_Time_Hours_Week",
+               "Close_Friends_Count")
+
+# Criterio de Tukey: atípico si está a más de 1,5·RIC por debajo de Q1 o por encima de Q3
+atipicos <- map_dfr(continuas, function(v) {
+  x <- datos_raw[[v]]; q <- quantile(x, c(.25, .75)); ric <- diff(q)
+  fuera <- x < q[1] - 1.5 * ric | x > q[2] + 1.5 * ric
+  tibble(Variable = v, `Atípicos (n)` = sum(fuera), `Atípicos (%)` = 100 * mean(fuera),
+         `Rango de los atípicos` = if (any(fuera)) paste(range(x[fuera]), collapse = " a ") else "-")
+})
+kable(atipicos, digits = 2, caption = "Valores atípicos según el criterio 1,5·RIC")
+```
+
+**Interpretación.** Las variables continuas son aproximadamente simétricas (edad, horas de trabajo, sueño, pantalla) o algo asimétricas a la derecha (cafeína, redes sociales, ocio, amigos). Los atípicos son pocos (como mucho un `r fmt(max(atipicos[["Atípicos (%)"]]), 1)` % en una variable) y todos **plausibles** (por ejemplo, muchas horas de trabajo o de redes sociales), no errores de medida. **Decisión:** no los eliminamos; los árboles son insensibles a ellos y en el resto de modelos la estandarización reduce su influencia.
+
+Un hallazgo llamativo es que **los doce síntomas tienen una distribución casi uniforme entre 0 y 10**. En una población real esperaríamos muchas personas con síntomas leves y pocas con síntomas graves (distribución asimétrica, como la de los ataques de pánico). Para resumirlos creamos un **índice de síntomas** (suma de los doce, de 0 a 120), una variable derivada que solo usamos en la exploración (en los modelos sería redundante con sus componentes):
+
+```{r indice-sintomas, fig.height=4}
+# Variable derivada: suma de los 12 síntomas (0-120)
+datos_raw$Indice_Sintomas <- rowSums(datos_raw[sintomas])
+
+# Densidad del índice según la clase
+ggplot(datos_raw, aes(Indice_Sintomas, fill = factor(Has_Mental_Health_Issue, labels = c("No (0)", "Sí (1)")))) +
+  geom_density(alpha = .5) +
+  labs(title = "Índice de síntomas según presente o no un problema",
+       x = "Índice de síntomas (0-120)", y = "Densidad", fill = "Presenta problema") +
+  theme_minimal()
+
+# Media del índice en cada clase y diferencia en desviaciones típicas
+media_indice <- tapply(datos_raw$Indice_Sintomas, datos_raw[[objetivo]], mean)
+media_indice
+d_indice <- unname(diff(media_indice) / sd(datos_raw$Indice_Sintomas))
+d_indice
+```
+
+Las dos curvas se solapan casi por completo, pero la de quienes presentan un problema está algo desplazada a la derecha: su índice medio es de `r fmt(media_indice[["1"]], 1)` frente a `r fmt(media_indice[["0"]], 1)`, una diferencia de `r fmt(d_indice, 2)` desviaciones típicas. Es un efecto **mayor que el de cualquier síntoma por separado** (ver el apartado siguiente), lo que indica que la señal está **repartida en muchos síntomas con efectos pequeños que se suman**. Esta idea es clave para entender por qué un modelo aditivo como la regresión logística funcionará mejor que los demás.
+
+### Relación de las predictoras con la variable objetivo
+
+> **Fase KDD: preprocesado y exploración. Responde a P2.**
+
+Para medir la relación de **cada** predictora con la objetivo aplicamos el contraste adecuado a su tipo: la prueba de Wilcoxon-Mann-Whitney para las numéricas (no exige normalidad) y la chi-cuadrado de independencia para las categóricas y binarias. Como hacemos 50 contrastes, corregimos los p-valores por comparaciones múltiples con el método de Benjamini-Hochberg, y medimos el **tamaño del efecto** (diferencia de medias en desviaciones típicas o V de Cramér), porque con 10.000 casos hasta diferencias minúsculas salen significativas. Este análisis es además un **método de filtro** de selección de variables.
+
+```{r contrastes}
+# Contrastes de cada predictora frente a la objetivo (función contrastes_univariantes() en R/funciones_datos.R)
+contrastes <- contrastes_univariantes(datos_raw, objetivo)
+write.csv(contrastes, "resultados/contrastes_univariantes.csv", row.names = FALSE)
+
+# Las 15 predictoras más asociadas con la objetivo
+contrastes %>%
+  head(15) %>%
+  mutate(Bloque = map_chr(Variable, ~ names(bloques)[sapply(bloques, function(b) .x %in% b)])) %>%
+  select(Variable, Bloque, Contraste, Efecto, Medida, p_valor, p_ajustado) %>%
+  kable(digits = 4, caption = "Predictoras más asociadas con la variable objetivo (ordenadas por p-valor)")
+
+n_signif <- sum(contrastes$Significativa)   # nº de predictoras significativas tras la corrección
+```
+
+```{r grafico-contrastes, fig.height=8}
+# Tamaño del efecto de cada predictora, coloreado según sea significativa tras la corrección
+contrastes %>%
+  ggplot(aes(x = reorder(Variable, abs(Efecto)), y = Efecto, fill = Significativa)) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_manual(values = c(`TRUE` = "#d95f02", `FALSE` = "grey70"),
+                    labels = c(`TRUE` = "Sí (p ajustado < 0,05)", `FALSE` = "No")) +
+  labs(title = "Tamaño del efecto de cada predictora sobre la variable objetivo",
+       subtitle = "Numéricas: diferencia de medias en DE (signo = sentido); categóricas: V de Cramér",
+       x = NULL, y = "Tamaño del efecto", fill = "Significativa") +
+  theme_minimal(base_size = 9)
+```
+
+```{r boxplots-objetivo, fig.height=5}
+# Diagramas de caja por clase de las 6 numéricas más asociadas (featurePlot de caret)
+top_num <- contrastes %>% filter(Variable %in% numericas) %>% head(6) %>% pull(Variable)
+featurePlot(x = datos_raw[, top_num],
+            y = factor(datos_raw[[objetivo]], labels = c("No", "Si")),
+            plot = "box", scales = list(y = list(relation = "free")), layout = c(3, 2))
+```
+
+```{r categoricas-objetivo, fig.height=8}
+# % de personas SIN problema (clase minoritaria) en cada categoría
+pct_cat <- map_dfr(categoricas, function(v) {
+  p <- 100 * tapply(datos_raw[[objetivo]] == 0, datos_raw[[v]], mean)
+  tibble(Variable = v, Categoria = names(p), Pct_No = as.numeric(p))
+})
+ggplot(pct_cat, aes(x = Categoria, y = Pct_No)) +
+  geom_col(fill = "steelblue") +
+  geom_hline(yintercept = 100 * (1 - prop_si), colour = "red", linetype = "dashed") +
+  coord_flip() +
+  facet_wrap(~ Variable, scales = "free_y", ncol = 3) +
+  labs(title = "% sin problema de salud mental por categoría",
+       subtitle = "Línea roja: proporción global", x = NULL, y = "%") +
+  theme_minimal(base_size = 9)
+```
+
+**Interpretación.** Tras la corrección, `r n_signif` de las 50 predictoras muestran una asociación significativa con la objetivo, pero **todos los efectos son pequeños**: la mayor diferencia de medias es de `r fmt(max(abs(contrastes$Efecto[contrastes$Variable %in% numericas])), 2)` desviaciones típicas y la mayor V de Cramér es de `r fmt(max(contrastes$Efecto[!contrastes$Variable %in% numericas]), 3)` (por debajo de 0,2 un efecto se considera pequeño). Las variables más asociadas tienen el sentido esperado: más estrés laboral y económico, antecedentes familiares, tristeza o ansiedad se asocian con presentar un problema, y más apoyo social con no presentarlo. En las categóricas, el porcentaje de la clase minoritaria se mueve siempre cerca del global. **Ninguna variable separa las clases por sí sola**, lo que anticipa una clasificación difícil.
+
+### Correlaciones entre predictoras
+
+Calculamos las correlaciones solo entre las predictoras numéricas (sin binarias ni categóricas, para las que la correlación de Pearson no es adecuada).
+
+```{r correlaciones, fig.height=8, fig.width=8}
+# Matriz de correlaciones de Pearson entre las predictoras numéricas
+cor_num <- cor(datos_raw[, numericas])
+corrplot(cor_num, method = "color", type = "upper", tl.cex = 0.6, tl.col = "black",
+         title = "Correlaciones entre predictoras numéricas", mar = c(0, 0, 2, 0))
+
+# Correlación máxima (en valor absoluto) entre dos predictoras distintas
+max_cor <- max(abs(cor_num[upper.tri(cor_num)]))
+max_cor
+
+# Pares de variables redundantes (|r| > 0,9) según caret
+findCorrelation(cor_num, cutoff = 0.9, names = TRUE)
+```
+
+La correlación máxima entre dos predictoras es de `r fmt(max_cor, 3)`: las variables son **prácticamente incorreladas**, incluso las que en la realidad deberían estar muy relacionadas (tristeza y pérdida de interés, soledad y apoyo social, pantalla y redes sociales). No hay redundancias que eliminar, pero esto es coherente con que los datos sean sintéticos y anticipa que el PCA no podrá reducir la dimensión.
+
+### Posible fuga de información
+
+Las variables de tratamiento (diagnóstico previo, terapia, medicación) podrían ser una **consecuencia** del problema y no una causa, y en ese caso «filtrarían» la respuesta. Lo comprobamos con el porcentaje que presenta un problema según su valor:
+
+```{r fuga}
+# % que presenta problema cuando cada variable de tratamiento o riesgo clínico vale 0 o 1
+variables_fuga <- c(bloques$Tratamiento, bloques$Riesgo_clinico)
+sapply(variables_fuga, function(v) 100 * tapply(datos_raw[[objetivo]], datos_raw[[v]], mean)) %>%
+  t() %>% round(1) %>%
+  `colnames<-`(c("% si vale 0", "% si vale 1")) %>%
+  kable(caption = "Porcentaje que presenta un problema según cada variable de tratamiento y riesgo")
+```
+
+El porcentaje se mantiene en torno al 92 % tanto si la variable vale 0 como si vale 1: **no hay fuga evidente**. Aun así, en la selección de variables compararemos modelos con y sin el bloque de tratamiento.
+
+### Conclusiones de la exploración
+
+- Los datos están **limpios** (sin ausentes, duplicados ni valores imposibles) pero tienen **inconsistencias lógicas**, síntomas con distribución **uniforme** y predictoras **incorreladas**: son **sintéticos**, como detectamos en la exploración y confirma la fuente.
+- La variable objetivo está **muy desbalanceada** (92,2 % / 7,8 %): hay que evaluar con AUC, sensibilidad, especificidad y *balanced accuracy*.
+- La relación de cada predictora con la objetivo es **significativa en algunos casos pero débil en todos**; destacan el estrés laboral y económico, los antecedentes familiares, la tristeza, la ansiedad y el apoyo social.
+- **Decisiones de preprocesado:** no hace falta imputar, eliminar atípicos ni quitar variables redundantes; basta con codificar las categóricas y estandarizar.
