@@ -1,0 +1,50 @@
+### Preprocesado
+
+Preparamos los datos para el modelado. Todo lo que se «aprende» de los datos (niveles de las categóricas, medias y desviaciones) se calcula **solo con el entrenamiento** y se aplica igual al test, para no filtrar información del test.
+
+```{r preprocesado}
+# 1. Objetivo como factor con la clase positiva ("Si") como primer nivel: caret la usa
+#    como evento en la curva ROC. Las categóricas pasan a factor.
+datos <- datos_raw %>%
+  select(-Indice_Sintomas) %>%                                    # la variable derivada no entra en los modelos
+  mutate(across(all_of(categoricas), as.factor),
+         Has_Mental_Health_Issue = factor(Has_Mental_Health_Issue, levels = c(1, 0),
+                                          labels = c("Si", "No")))
+
+# 2. Partición estratificada 80 % entrenamiento / 20 % test
+set.seed(2026)
+indices <- createDataPartition(datos$Has_Mental_Health_Issue, p = 0.8, list = FALSE)
+train <- datos[indices, ]
+test  <- datos[-indices, ]
+rbind(train = prop.table(table(train$Has_Mental_Health_Issue)),
+      test  = prop.table(table(test$Has_Mental_Health_Issue)))
+
+# 3. One-hot encoding de las categóricas. Con fullRank = TRUE se elimina una categoría de
+#    referencia por variable para evitar la "trampa de las dummies" (colinealidad perfecta),
+#    que provocaría coeficientes NA en la regresión logística.
+dummy  <- dummyVars(Has_Mental_Health_Issue ~ ., data = train, fullRank = TRUE)
+trainX <- as.data.frame(predict(dummy, newdata = train))
+testX  <- as.data.frame(predict(dummy, newdata = test))
+
+# 4. Estandarización (media 0, desviación 1) aprendida con el entrenamiento
+escalado <- preProcess(trainX, method = c("center", "scale"))
+trainX <- predict(escalado, trainX)
+testX  <- predict(escalado, testX)
+
+# 5. Nombres de columna válidos en R (p. ej. "Exercise_Per_Week5+ times")
+names(trainX) <- make.names(names(trainX))
+names(testX)  <- make.names(names(testX))
+ytrain <- train$Has_Mental_Health_Issue
+ytest  <- test$Has_Mental_Health_Issue
+dim(trainX); dim(testX)
+
+# Comprobación: cada columna one-hot corresponde a una variable original (función columnas_de())
+stopifnot(setequal(columnas_de(predictoras), names(trainX)))   # la correspondencia es completa
+
+# Fuentes de datos generadas (entregables): conjuntos preprocesados y datos de exploración
+write.csv(cbind(Has_Mental_Health_Issue = ytrain, trainX), "data/generados/train_preprocesado.csv", row.names = FALSE)
+write.csv(cbind(Has_Mental_Health_Issue = ytest,  testX),  "data/generados/test_preprocesado.csv",  row.names = FALSE)
+write.csv(datos_raw, "data/generados/datos_exploracion_con_indice.csv", row.names = FALSE)
+```
+
+Tras el preprocesado tenemos `r ncol(trainX)` columnas numéricas estandarizadas, `r fmt(nrow(trainX), 0)` personas para entrenar y `r fmt(nrow(testX), 0)` para el test final, con la misma proporción de clases en ambos conjuntos.
