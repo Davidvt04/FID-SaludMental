@@ -11,6 +11,12 @@ output:
     number_sections: true
 ---
 
+```{r setup, include=FALSE}
+# Este Rmd está en seguimientos/: al compilar, el código se ejecuta desde la carpeta
+# del proyecto para que las rutas (p. ej. data/mental_health.csv) sigan funcionando
+knitr::opts_knit$set(root.dir = normalizePath(".."))
+```
+
 # Información del grupo
 
 -   **Grupo de trabajo:** 1
