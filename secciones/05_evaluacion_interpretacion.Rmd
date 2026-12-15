@@ -182,3 +182,68 @@ Las tres variables con mayor importancia según esta medida son `r paste(head(im
 
 Estos resultados son coherentes con los obtenidos mediante los *odds ratios*, aunque ambas medidas aportan información diferente. Mientras que los OR permiten interpretar la magnitud y el sentido de las asociaciones, `varImp()` tiene en cuenta el estadístico asociado a cada coeficiente.
 
+### Qué tipo de factores pesan más: análisis por bloques
+
+> **Responde a las preguntas de fondo F1 y F2.**
+
+Hasta ahora hemos estudiado la importancia de las variables de forma individual. Sin embargo, también nos interesa conocer qué grupos de variables aportan más información al modelo.
+
+Para ello, utilizamos los bloques temáticos definidos anteriormente y planteamos dos análisis:
+
+- Entrenar la regresión logística utilizando únicamente las variables de cada bloque.
+- Entrenar la regresión logística utilizando todas las variables excepto las del bloque que estamos estudiando.
+
+El primer análisis permite conocer la capacidad predictiva de cada bloque por separado. El segundo permite comprobar cuánto disminuye el AUC al eliminarlo del modelo completo y, por tanto, valorar la información adicional que aporta respecto al resto de variables.
+
+```{r bloques-auc, fig.height=4}
+# Evaluación de la regresión logística con y sin cada bloque de variables
+auc_completo <- metricas_cv(mod_glm, "Todas")$AUC
+tabla_bloques <- map_dfr(names(bloques), function(b) {
+  cols_solo <- columnas_de(bloques[[b]])
+  cols_sin  <- columnas_de(setdiff(predictoras, bloques[[b]]))
+  solo <- glm_con(paste0("glm_solo_", b), cols_solo)
+  sin  <- glm_con(paste0("glm_sin_", b), cols_sin)
+  tibble(Bloque = b, `Nº variables` = length(bloques[[b]]),
+         `Significativas (contrastes)` = sum(contrastes$Significativa[contrastes$Variable %in% bloques[[b]]]),
+         `AUC solo el bloque (CV)` = metricas_cv(solo, b)$AUC,
+         `AUC sin el bloque (CV)`  = metricas_cv(sin, b)$AUC,
+         `AUC sin el bloque (test)` = auc_test(predict(sin, testX[, cols_sin], type = "prob")$Si),
+         `Pérdida de AUC al quitarlo (CV)` = auc_completo - metricas_cv(sin, b)$AUC)
+}) %>%
+  arrange(desc(`Pérdida de AUC al quitarlo (CV)`))
+kable(tabla_bloques, digits = 3, caption = "Regresión logística por bloques de variables")
+write.csv(tabla_bloques, "resultados/tabla_bloques.csv", row.names = FALSE)
+
+# Representación de la variación del AUC al eliminar cada bloque
+ggplot(tabla_bloques, aes(x = reorder(Bloque, `Pérdida de AUC al quitarlo (CV)`),
+                          y = `Pérdida de AUC al quitarlo (CV)`,
+                          fill = `Pérdida de AUC al quitarlo (CV)` > 0)) +
+  geom_col(show.legend = FALSE) +
+  geom_hline(yintercept = 0) +
+  coord_flip() +
+  scale_fill_manual(values = c(`TRUE` = "#d95f02", `FALSE` = "grey70")) +
+  labs(title = "Cuánto AUC se pierde al quitar cada bloque del modelo",
+       subtitle = paste0("Validación cruzada; AUC con todas las variables = ", fmt(auc_completo)),
+       x = NULL, y = "Pérdida de AUC") +
+  theme_minimal()
+```
+
+```{r cifras-bloques, include=FALSE}
+perdida <- setNames(tabla_bloques[["Pérdida de AUC al quitarlo (CV)"]], tabla_bloques$Bloque)
+solo_bloque <- setNames(tabla_bloques[["AUC solo el bloque (CV)"]], tabla_bloques$Bloque)
+```
+
+**Interpretación de los resultados**
+
+El bloque que más información aporta al modelo es el de **`r tolower(gsub("_", " ", names(perdida)[1]))`**. Al eliminarlo, el AUC disminuye `r fmt(perdida[1])`, mientras que, al utilizar únicamente sus variables, obtenemos un AUC de `r fmt(solo_bloque[names(perdida)[1]])`.
+
+A continuación, destacan los bloques de `r tolower(gsub("_", " ", names(perdida)[2]))` y `r tolower(gsub("_", " ", names(perdida)[3]))`.
+
+Por el contrario, el bloque sociodemográfico obtiene por separado un AUC de `r fmt(solo_bloque[["Sociodemograficos"]])`, y el de estilo de vida alcanza un valor de `r fmt(solo_bloque[["Estilo_de_vida"]])`. Ambos resultados son cercanos a 0,5 y su eliminación no supone un empeoramiento relevante del modelo.
+
+Estos resultados indican que, dentro de nuestro conjunto de datos, la información relacionada con los síntomas y los antecedentes clínicos tiene una mayor capacidad predictiva que las características sociodemográficas o los hábitos de vida.
+
+Este comportamiento es coherente con la descripción de la fuente de datos, en la que se indica que la variable objetivo se generó a partir de los síntomas, el estrés, los antecedentes y los factores sociales.
+
+Por tanto, el análisis permite identificar los principales grupos de variables relacionados con la construcción de la etiqueta. No obstante, al tratarse de datos sintéticos, estos resultados no permiten concluir que los mismos factores tengan necesariamente esa importancia en una población real.
+
