@@ -46,12 +46,31 @@ as_tibble(pca$x[muestra, 1:2]) %>%
   labs(title = "Personas proyectadas sobre las dos primeras componentes (2.000 personas)") +
   theme_minimal()
 
+# Diferencia entre las medias de las dos clases en cada componente (en desviaciones típicas)
+presenta <- datos_raw[[objetivo]] == 1
+dif_clases <- abs(colMeans(pca$x[presenta, 1:2]) - colMeans(pca$x[!presenta, 1:2])) / pca$sdev[1:2]
+round(dif_clases, 2)
+
 # Variables con más peso en la primera componente
 round(head(sort(abs(pca$rotation[, 1]), decreasing = TRUE), 5), 3)
 ```
 
-**Interpretación.** La primera componente explica solo el 3,0 % de la varianza. Si las 37 variables no tuvieran ninguna relación entre sí, cada componente explicaría un 2,7 %, así que casi no hay diferencia. Además, necesitamos 33 componentes para conservar el 90 % de la varianza. Por tanto, **el PCA no nos sirve para reducir la dimensionalidad**: cada variable aporta información distinta. En el gráfico de las dos primeras componentes tampoco se separan las dos clases, que aparecen mezcladas en una única nube de puntos.
+**Interpretación.** La primera componente explica solo el 3,0 % de la varianza. Si las 37 variables no tuvieran ninguna relación entre sí, cada componente explicaría un 2,7 %, así que casi no hay diferencia. Además, necesitamos 33 componentes para conservar el 90 % de la varianza. Por tanto, **el PCA no nos sirve para reducir la dimensionalidad**: cada variable aporta información distinta. En el gráfico de las dos primeras componentes tampoco se separan las dos clases, que aparecen mezcladas en una única nube de puntos: sus medias se diferencian como mucho en 0,07 desviaciones típicas.
  
+Para saber qué variables forman ese plano, calculamos la **contribución** de cada una a las dos primeras componentes. Si todas contribuyeran igual, a cada una le correspondería un 2,7 % (línea discontinua).
+
+```{r pca-contribuciones, fig.height=4}
+# Las 15 variables que más contribuyen a las dos primeras componentes
+fviz_contrib(pca, choice = "var", axes = 1:2, top = 15, fill = "#2c7fb8", color = "#2c7fb8") +
+  labs(title = "Contribución de las variables a las dos primeras componentes", y = "Contribución (%)")
+
+contribuciones <- fviz_contrib(pca, choice = "var", axes = 1:2)$data$contrib
+round(max(contribuciones), 1)            # contribución de la variable que más aporta (%)
+sum(contribuciones > 100 / length(vars_ns))      # variables por encima de la media
+```
+
+**Interpretación.** La variable que más contribuye, `On_Medication`, aporta solo un 6,3 %, seguida muy de cerca por `Suicidal_Thoughts` (6,0 %) y `Work_Life_Balance` (5,7 %), y hay 16 variables por encima de la media. Además, entre las primeras se mezclan temas muy distintos (clínicos, laborales, síntomas y sociales), así que estas componentes **no representan un concepto que podamos interpretar**.
+
 El **biplot** nos muestra las personas y las variables sobre el plano de las dos primeras componentes. Para que sea más entendible mostramos solo las 10 variables que más contribuyen a ese plano.
 
 ```{r pca-biplot, fig.height=5.5}
@@ -60,13 +79,17 @@ fviz_pca_biplot(pca, geom.ind = "point", select.ind = list(name = as.character(m
                 select.var = list(contrib = 10), col.ind = "grey60", alpha.ind = .4,
                 col.var = "#d95f02", repel = TRUE,
                 title = "Biplot del PCA: 2.000 personas y las 10 variables más contribuyentes")
+
+# Correlación más alta (en valor absoluto) entre dos variables distintas
+correlaciones <- abs(cor(datos_esc))
+round(max(correlaciones[upper.tri(correlaciones)]), 3)
 ```
 
-Las flechas apuntan en direcciones muy distintas y tienen longitudes parecidas, por lo que concluimos que ninguna variable domina las componentes y no hay grupos de variables que «viajen juntas», por lo que no hay redundancia.
+Las flechas tienen longitudes parecidas, lo que coincide con las contribuciones: ninguna variable domina las componentes. Algunas apuntan casi en la misma dirección, como `Loneliness`, `Feeling_Sad_Down` e `Irritability`, pero eso no significa que estén relacionadas, porque este plano recoge solo el 6,0 % de la varianza. Para saberlo miramos las correlaciones: la más alta entre dos variables es de 0,031, prácticamente nula, por lo que no hay redundancia.
 
 #### k-means
 
-Vamos a usar k-means para dividir a las personas en grupos, de forma que las de un mismo grupo se parezcan lo máximo posible entre sí y sean muy distintas a las de otros grupos. Tenemos que elegir k de antemano, por lo que probamos de 2 a 8 grupos y los comparamos con dos medidas: la **WSS** (distancia de cada persona al centro de su grupo) y la ***silhouette*** (lo bien separados que están los grupos, 1 es lo mejor y 0 significa que se solapan). No probamos más de 8 porque buscamos perfiles que se puedan describir, y con demasiados grupos sería difícil interpretarlos. Después del gráfico comprobamos que ampliar el rango hasta 15 tampoco mejora la *silhouette*, que no pasa de 0,020.
+Vamos a usar k-means para dividir a las personas en grupos, de forma que las de un mismo grupo se parezcan lo máximo posible entre sí y sean muy distintas a las de otros grupos. Tenemos que elegir k de antemano, por lo que probamos de 2 a 8 grupos y los comparamos con dos medidas: la **WSS** (suma de las distancias al cuadrado de cada persona al centro de su grupo) y la ***silhouette*** (lo bien separados que están los grupos, 1 es lo mejor y 0 significa que se solapan). No probamos más de 8 porque buscamos perfiles que se puedan describir, y con demasiados grupos sería difícil interpretarlos. Después del gráfico comprobamos que ampliar el rango hasta 15 tampoco mejora la *silhouette*, que no pasa de 0,020.
 
 ```{r kmeans-k, fig.height=4}
 # Método del codo (WSS) y silhouette media para k de 2 a 8 
@@ -100,7 +123,7 @@ sil_todas <- mean(silhouette(kmeans_k[[2]]$cluster, dist(datos_esc))[, 3])
 round(sil_todas, 3)
 ```
 
-**Interpretación.** La WSS va bajando poco a poco, sin poder identificar ningún codo que señale un número de grupos. La *silhouette* máxima (Rousseeuw, 1987) es de solamente 0,045 y se obtiene con k =2, muy lejos del 0,5 a partir del cual podríamos considerar grupos razonables. Aun así, analicemos la división en dos grupos, que parece la mejor:
+**Interpretación.** La WSS va bajando poco a poco, sin poder identificar ningún codo que señale un número de grupos. La *silhouette* máxima (Rousseeuw, 1987) es de solamente 0,045 y se obtiene con k = 2, muy lejos del 0,5 a partir del cual podríamos considerar grupos razonables. Aun así, analicemos la división en dos grupos, que parece la mejor:
 
 ```{r kmeans-k2}
 km2 <- kmeans_k[[2]]                                # k-means con k = 2
@@ -115,14 +138,33 @@ dif_centroides <- abs(km2$centers[1, ] - km2$centers[2, ])
 round(head(sort(dif_centroides, decreasing = TRUE), 5), 2)
 ```
 
-**Interpretación.** Los dos grupos, de 1.843 y 8.157 personas, explican solo el 2,7 % de la variabilidad y se diferencian en una única variable, `On_Medication`: un grupo son quienes toman medicación y el otro quienes no, y en lo demás son iguales. Por tanto, no hemos conseguido descubrir un perfil nuevo, sino que hemos separado a las personas sencillamente por su medicación. Además, **no se corresponden con la variable objetivo**: presenta un problema el 93,4 % de un grupo y el 91,9 % del otro.
+**Interpretación.** Los dos grupos, de 1.843 y 8.157 personas, explican solo el 2,7 % de la variabilidad y se diferencian en una única variable, `On_Medication`: un grupo son quienes toman medicación y el otro quienes no, y en lo demás son casi iguales. Por tanto, no hemos conseguido descubrir un perfil nuevo, sino que hemos separado a las personas sencillamente por su medicación. Además, **no se corresponden con la variable objetivo**: presenta un problema el 93,4 % de un grupo y el 91,9 % del otro.
+
+k-means empieza con centros al azar, así que comprobamos si la división en dos grupos se mantiene al cambiar la semilla:
+
+```{r kmeans-semillas}
+# k-means con k = 2 y 10 semillas distintas: variable que más separa los dos grupos y WSS
+semillas <- map_dfr(1:10, function(s) {
+  set.seed(s)
+  km <- kmeans(datos_esc, centers = 2, nstart = 20, iter.max = 50)
+  dif <- abs(km$centers[1, ] - km$centers[2, ])
+  tibble(Semilla = s, Variable = names(which.max(dif)), WSS = km$tot.withinss)
+})
+kable(semillas, digits = 0, caption = "k-means con k = 2 según la semilla")
+
+# Salto entre "no" y "sí" en las variables binarias estandarizadas (en desviaciones típicas)
+salto_bin <- apply(datos_esc[, binarias], 2, function(x) diff(range(x)))
+round(range(salto_bin), 1)
+```
+
+**Interpretación.** La división no es estable: k-means siempre separa por una única variable de sí/no, pero no siempre por la misma. `On_Medication` aparece en 4 de las 10 semillas, y en las demás lo hacen `Suicidal_Thoughts`, `Trauma_History`, `Self_Harm_Thoughts` o `Ever_Bullied_At_Work`, con una WSS casi idéntica. Por tanto, la división por medicación es solo una de varias soluciones casi igual de buenas, no un grupo real.
 
 **k-means sobre las componentes principales.** Repitamos k-means pero usando esta vez las componentes del PCA en lugar de las variables originales, por si al reducir la dimensión pudieran aparecer grupos. Probamos con las 2 primeras componentes y con las 33 que conservan el 90 % de la varianza.
 
 ```{r kmeans-pca}
 # k-means (k = 2..6) sobre las coordenadas en las primeras componentes principales
 kmeans_pca <- function(n_comp) { # Entrada: num componentes principales. Salida: ajustes y silhouette media para k = 2..6 
-  coords <- pca$x[, 1:n_comp] # 
+  coords <- pca$x[, 1:n_comp]
   d <- dist(coords[muestra, ])                      # silhouette sobre la misma muestra de 2.000
   set.seed(2026)
   ajustes <- map(2:6, ~ kmeans(coords, centers = .x, nstart = 20, iter.max = 50))
@@ -141,7 +183,7 @@ round(100 * prop.table(table(Cluster = km_pc2$ajustes[[1]]$cluster,
                              Presenta = datos_raw[[objetivo]]), 1), 1)
 ```
 
-**Interpretación.** Con 33 componentes el resultado es practicamente igual que con las variables originales (*silhouette* máxima de 0,040). Con solo 2 componentes sube a 0,327, pero es engañoso porque las dos primeras componentes recogen unicamente el 6,0 % de la información. Con k = 2 los dos grupos tienen la misma proporción de personas con un problema (aproximadamente 92,0 %). **Reducir la dimensión no hace aparecer grupos**
+**Interpretación.** Con 33 componentes el resultado es prácticamente igual que con las variables originales (*silhouette* máxima de 0,040). Con solo 2 componentes sube a 0,327, pero es engañoso porque las dos primeras componentes recogen únicamente el 6,0 % de la información. Con k = 2 los dos grupos tienen casi la misma proporción de personas con un problema (92,0 % y 92,3 %). **Reducir la dimensión no hace aparecer grupos.**
 
 #### Clustering jerárquico
 
@@ -168,7 +210,7 @@ tabla_hc <- imap_dfr(jerarquicos, function(hc, enlace) {
 kable(tabla_hc, digits = 3, caption = "Clustering jerárquico con distintos enlaces (muestra de 2.000)") 
 ```
 
-**Interpretación.** No se encuentra grupos razonables con ninguno de los enlaces probados. El **promedio** obtiene los mejores valores, pero separando solo a 7 personas atípicas de las otras 1.993. El **completo** forma dos grupos de tamaño parecido, pero con una *silhouette* de 0,005, lo que indica que están totalmente solapados. **Ward** queda en medio, con un grupo de 146 personas y una *silhouette* de 0,082. Analizamos este último:
+**Interpretación.** No se encuentran grupos razonables con ninguno de los enlaces probados. El **promedio** obtiene los mejores valores, pero separando solo a 7 personas atípicas de las otras 1.993. El **completo** forma dos grupos de tamaño parecido, pero con una *silhouette* de 0,005, lo que indica que están totalmente solapados. **Ward** queda en medio, con un grupo de 146 personas y una *silhouette* de 0,082. Analizamos este último:
 
 ```{r dendrograma, fig.height=5}
 hc_ward <- jerarquicos$ward.D2
@@ -192,13 +234,22 @@ round(100 * prop.table(table(Ward = grupos_ward, kmeans = km2$cluster[muestra]),
 round(100 * prop.table(table(Ward = grupos_ward, Presenta = datos_raw[[objetivo]][muestra]), 1), 1)
 ```
 
-**Interpretación.** Ocurre lo mismo que con k-means: el grupo pequeño se forma por una única variable, `Self_Harm_Thoughts`. De sus 146 personas, 145 declaran pensamientos de autolesión, mientras que en el otro grupo solo los declaran 7 de 1.854; en las demás variables casi no hay diferencias. Además, Ward y k-means no encuentran los mismos grupos: los dos grupos de Ward se reparten de forma parecida entre los de k-means (el 81,6 % y el 86,3 % cae en el más grande). Sin embargo, la correlación cofenética obtenida con el método de Ward confirma que la estructura jerárquica conserva adecuadamente las distancias originales, lo que respalda la existencia de una separación natural entre ambos perfiles. Tampoco **se corresponden con la variable objetivo**, porque presenta un problema el 92,5 % de un grupo y el 91,8 % del otro.
+**Interpretación.** Ocurre lo mismo que con k-means: el grupo pequeño se forma por una única variable, `Self_Harm_Thoughts`. De sus 146 personas, 145 declaran pensamientos de autolesión, mientras que en el otro grupo solo los declaran 7 de 1.854; en las demás variables casi no hay diferencias. Además, Ward y k-means no encuentran los mismos grupos: los dos grupos de Ward se reparten de forma parecida entre los de k-means (el 81,6 % y el 86,3 % cae en el más grande). La correlación cofenética de Ward (0,371) también es baja, así que el árbol no representa bien las distancias originales. Tampoco **se corresponden con la variable objetivo**, porque presenta un problema el 92,5 % de un grupo y el 91,8 % del otro.
 
-**Conclusión del clustering.** No hay perfiles naturales de personas en estos datos. Cada método corta por un sitio distinto, k-means por la medicación y Ward por los pensamientos de autolesión, y ninguno de los grupos está relacionado con presentar un problema. Es coherente con lo que vimos en la exploración y en el PCA: las variables no están relacionadas entre sí, así que no pueden formar perfiles.
+**Conclusión del clustering.** No hay perfiles naturales de personas en estos datos. Cada método corta por un sitio distinto, k-means por la medicación (o por otra variable, según la semilla) y Ward por los pensamientos de autolesión, y en ninguno de los dos casos los grupos sirven para distinguir a quienes presentan un problema. Es coherente con lo que vimos en la exploración y en el PCA: las variables no están relacionadas entre sí, así que no pueden formar perfiles.
+
+**Limitaciones.** Estos resultados dependen también de los propios algoritmos:
+
+- Los dos **devuelven siempre grupos**, aunque no existan, por lo que hay que validarlos.
+- Usan la distancia euclídea, pensada para variables numéricas. Al estandarizar las variables de sí/no, pasar de «no» a «sí» equivale a un salto de entre 2,1 y 3,7 desviaciones típicas, mayor cuanto menos frecuente es el «sí». Por eso los grupos se forman alrededor de ellas.
+- **k-means** depende de los centros iniciales y tiende a buscar grupos compactos y de tamaño parecido.
+- El **clustering jerárquico** no puede deshacer una unión, cambia mucho según el enlace y solo lo hemos aplicado a 2.000 personas.
+
+Por tanto, podemos decir que no encontramos grupos con estas variables y estos métodos, pero no descartar que existan grupos de otro tipo.
 
 #### Reglas de asociación
 
-Las reglas de asociación se vieron en la teoría de la asignatura, pero no vimos como implementarlas de forma práctica en R, así que como punto de **extensión no visto en clase** vamos a programarlas con el algoritmo *apriori* (Agrawal y Srikant, 1994) del paquete `arules` (Hahsler et al., 2005), para buscar combinaciones de valores que aparecen juntas. Cada regla tiene la forma `{A, B} => {C}` y se mide con tres valores:
+Las reglas de asociación se vieron en la teoría de la asignatura, pero no vimos cómo implementarlas de forma práctica en R, así que como punto de **extensión no visto en clase** vamos a aplicarlas con el algoritmo *apriori* (Agrawal y Srikant, 1994) del paquete `arules` (Hahsler et al., 2005), para buscar combinaciones de valores que aparecen juntas. Cada regla tiene la forma `{A, B} => {C}` y se mide con tres valores:
 
 - **Soporte:** proporción de personas que cumplen toda la regla.
 - **Confianza:** de las personas que cumplen `{A, B}`, qué proporción cumple también `{C}`
@@ -251,7 +302,7 @@ variables_mejores <- sub("=.*", "", unlist(LIST(lhs(mejores))))
 sort(table(variables_mejores), decreasing = TRUE)
 ```
 
-Ahora, buscamos reglas que lleven a **tener un problema**, con una confianza mínima de al menos el 90 %:
+Ahora, buscamos reglas que lleven a **tener un problema**, con una confianza mínima del 90 %:
 
 ```{r reglas-si}
 reglas_si <- apriori(transacciones,

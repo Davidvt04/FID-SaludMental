@@ -103,9 +103,40 @@ En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con u
 # Conclusiones
 
 # IA utilizada
-  - Ayuda a la redacción de informes en markdown y división y estructuración del proyecto en secciones.
+
+## Herramientas utilizadas
+
+Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que puede leer los ficheros del proyecto y ejecutar código, para:
+
+- Dividir y estructurar el proyecto en secciones y ayudar a redactar el informe en R Markdown.
+- Proponer código y borradores de las interpretaciones del análisis no supervisado, que después hemos revisado y modificado.
+- Resolver dudas sobre el código, recalcular las cifras del texto y comprobar que el informe compila.
+- Revisión de ortografía y estilo, y sugerencias de mejora de la redacción.
+
+## Prompts de ejemplo
+
+1. **Cuestionar decisiones metodológicas:** *«Para el análisis de clustering, ¿qué tamaño de muestra sería razonable utilizar sobre un conjunto de 10.000 observaciones? ¿Qué criterios debería seguir para elegir el rango de valores de k que voy a probar?»*. Nos ayudó a justificar la selección de una muestra de 2.000 registros y el intervalo inicial de k entre 2 y 8.
+2. **Verificar lo que afirma la IA:** *«En la interpretación de los resultados se afirma que ampliar el rango hasta k=15 tampoco mejora la silhouette. ¿Qué cálculos tendría que realizar para comprobarlo y cómo puedo verificar que esa afirmación está respaldada por el código?»*. Nos permitió detectar que algunas conclusiones del informe no estaban suficientemente respaldadas por los cálculos realizados. Es el origen del error 1 de la auditoría.
+3. **Asegurar la reproducibilidad:** *«Antes de integrar los cambios en Git, necesito asegurarme de que el documento completo compila. Analiza las dependencias entre las siete secciones, indicando qué objetos, variables y paquetes necesita cada una y en qué orden deberían ejecutarse»*. Con la respuesta organizamos la integración de las secciones y evitamos problemas de dependencias al compilar el documento.
+4. **Poner a prueba los resultados:** *«Los índices silhouette obtenidos son bastante bajos. ¿Qué otras comprobaciones puedo realizar para evaluar la calidad y estabilidad de los grupos antes de sacar conclusiones sobre la existencia de perfiles naturales?»*. Nos llevó a repetir k-means con distintas semillas, comprobar la estabilidad de la división en dos grupos e incorporar estas limitaciones a la interpretación de los resultados.
+5. **Completar el análisis del PCA:** *«Quiero estudiar si las dos primeras componentes principales permiten distinguir visualmente las clases de la variable objetivo. ¿Cómo puedo representar ambas clases en el mismo gráfico y analizar qué variables contribuyen más a cada componente?»*. Nos permitió ampliar la interpretación del PCA, incorporando el análisis de las diferencias entre clases y las contribuciones de las variables.
 
 ## Auditoría crítica
+
+**Error 1: una comprobación que no estaba en el informe.** Para justificar el rango de k, la IA escribió: «Comprobamos aparte que ampliar el rango hasta 15 tampoco mejora la *silhouette*, que baja hasta 0,014».
+
+- **Cómo lo detectamos:** al revisar el texto no encontramos el código que respaldaba esa frase y le preguntamos si la comprobación estaba en el Rmd. Reconoció que no: la había ejecutado en un script aparte.
+- **Cómo lo corregimos:** añadimos el bloque `kmeans-comprobaciones`. Con él, el valor para k = 15 es 0,013 y no 0,014, así que ajustamos la frase a lo que muestra el código. Ahora cualquiera puede reproducirla.
+
+**Error 2: una comparación con el azar mal hecha.** Al comparar los grupos de Ward con los de k-means, la IA escribió que coincidían en el 76,6 % de las personas y que «con dos grupos, el azar ya daría en torno al 50 %». Parecía que los dos métodos encontraban grupos similares.
+
+- **Cómo lo detectamos:** al recalcular con la propia IA las cifras del borrador antes de incorporarlo al informe. El 50 % solo es válido si los grupos tienen el mismo tamaño, y aquí son muy desiguales (92,7 % y 7,3 % en Ward; 82,0 % y 18,0 % en k-means). Por azar coincidirían en 0,927 × 0,820 + 0,073 × 0,180 ≈ 77 %, así que no hay ninguna coincidencia real.
+- **Cómo lo corregimos:** eliminamos la frase y la sustituimos por una tabla con el porcentaje de cada grupo de Ward que cae en cada grupo de k-means, que muestra que los dos métodos no encuentran los mismos grupos.
+
+**Error 3: una conclusión sin respaldo en el biplot.** La IA interpretó que las flechas del biplot «apuntan en direcciones muy distintas» y que eso «confirma que no hay redundancia».
+
+- **Cómo lo detectamos:** en una revisión crítica de la sección, hecha también con la IA, comparamos la frase con el gráfico. `Loneliness`, `Feeling_Sad_Down` e `Irritability` apuntan casi en la misma dirección y, además, el plano recoge solo el 6,0 % de la varianza, muy poco para sacar esa conclusión.
+- **Cómo lo corregimos:** calculamos la correlación más alta entre dos variables (0,031) y basamos en ella la conclusión. Era correcta, pero el argumento no.
 
 # Bibliografía
 
