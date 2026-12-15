@@ -10,7 +10,7 @@ Antes de responder a las preguntas planteadas al inicio del proyecto, recogemos 
 tabla_resumen <- tibble(
   Etapa = c("Línea base", "Mejor clasificador (CV)", "Mejor modelo complejo (CV)",
             "Desbalanceo: mejor balanced acc. (CV)", "Modelo final (CV)",
-            "Modelo final (test)", "Mejor silhouette no supervisada", "Reglas de asociación"),
+            "Modelo final (test)", "Silhouette de k-means", "Reglas de asociación"),
   Resultado = c(
     paste0("ZeroR: accuracy ", pct(cm_zeror$overall[["Accuracy"]]), ", balanced acc. 0,50, AUC 0,50"),
     paste0("Regresión logística: AUC ", fmt(tabla_cv_base$AUC[1])),
@@ -22,7 +22,7 @@ tabla_resumen <- tibble(
     paste0("AUC ", fmt(auc_final), "; sensibilidad ", pct(fila_final$Sensibilidad),
            "; especificidad ", pct(fila_final$Especificidad), "; balanced acc. ",
            fmt(fila_final[["Balanced acc."]])),
-    paste0("k-means ", fmt(max(sil_km)), " (estructura débil < 0,25)"),
+    paste0(fmt(max(sil_km)), " con k = 2 (estructura débil < 0,25)"),
     paste0("Mejor regla hacia «sin problema»: lift ", fmt(mejor_no$lift, 2), "; mejor regla hacia «con problema»: confianza ",
            pct(mejor_si$confidence), " pero lift ", fmt(mejor_si$lift, 2))))
 kable(tabla_resumen, caption = "Resumen de los principales resultados")
@@ -111,7 +111,7 @@ Los resultados dependen de la técnica utilizada.
 
 En el caso del PCA, la reducción de dimensionalidad no resulta especialmente efectiva. Debido a la escasa correlación entre las variables, la primera componente principal explica únicamente un `r pct(var_exp[1])` de la varianza y necesitamos `r n_comp_90` de las `r length(vars_ns)` componentes para alcanzar el 90 % de varianza explicada.
 
-Sin embargo, la selección de variables ofrece mejores resultados. Los métodos de filtro, RFE y lasso coinciden en un grupo de aproximadamente 20 variables relevantes.
+Sin embargo, la selección de variables ofrece mejores resultados. Los métodos de filtro, RFE y lasso coinciden en 17 variables, y otras 3 las seleccionan dos de ellos, lo que da las 20 variables del modelo final.
 
 El modelo final utiliza `r length(cols_final)` columnas de las `r ncol(trainX)` disponibles y obtiene un AUC en test de `r fmt(auc_final)`, muy similar al de la regresión logística completa (`r fmt(tabla_test$AUC[tabla_test$Modelo == "Regresión logística"])`).
 
