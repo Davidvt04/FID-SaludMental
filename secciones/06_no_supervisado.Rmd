@@ -187,8 +187,9 @@ round(100 * prop.table(table(Cluster = km_pc2$ajustes[[1]]$cluster,
 
 #### Clustering jerárquico
 
-En el clustering jerárquico no necesitamos elegir k: empieza con cada persona en su propio grupo y va uniendo los dos grupos más cercanos hasta que queda uno solo. El resultado se dibuja en el **dendrograma**, que se corta a la altura que dé el número de grupos que queremos. Lo aplicamos a la muestra de 2.000 personas probando tres enlaces posibles:
+En el clustering jerárquico no necesitamos elegir k: empieza con cada persona en su propio grupo y va uniendo los dos grupos más cercanos hasta que queda uno solo. El resultado se dibuja en el **dendrograma**, que se corta a la altura que dé el número de grupos que queremos. Lo aplicamos a la muestra de 2.000 personas probando cuatro enlaces posibles:
 
+- **Mínimo** (`single`): la distancia entre sus dos personas más cercanas.
 - **Completo** (`complete`): la distancia entre sus dos personas más alejadas.
 - **Promedio** (`average`): la distancia media entre todas sus personas.
 - **Ward** (`ward.D2`): une los grupos que menos aumentan la variabilidad interna.
@@ -196,7 +197,7 @@ En el clustering jerárquico no necesitamos elegir k: empieza con cada persona e
 Los comparamos cortando en 2 grupos, como en k-means, con la *silhouette* y el tamaño del grupo más pequeño.
 
 ```{r jerarquico}
-enlaces <- c("complete", "average", "ward.D2")
+enlaces <- c("single", "complete", "average", "ward.D2")
 jerarquicos <- map(enlaces, ~ hclust(dist_muestra, method = .x)) %>% set_names(enlaces)
 
 # Para cada enlace: silhouette y tamaño del grupo más pequeño
@@ -209,7 +210,7 @@ tabla_hc <- imap_dfr(jerarquicos, function(hc, enlace) {
 kable(tabla_hc, digits = 3, caption = "Clustering jerárquico con distintos enlaces (muestra de 2.000)") 
 ```
 
-**Interpretación.** No se encuentran grupos razonables con ninguno de los enlaces probados. El **promedio** obtiene la mejor *silhouette* (0,152), pero separando solo a 7 personas atípicas de las otras 1.993. El **completo** forma dos grupos de tamaño parecido, pero con una *silhouette* de 0,005, lo que indica que están totalmente solapados. **Ward** queda en medio, con un grupo de 146 personas y una *silhouette* de 0,082. Analizamos este último:
+**Interpretación.** No se encuentran grupos razonables con ninguno de los enlaces probados. El **mínimo** deja a una sola persona en un grupo y a las otras 1.999 en el otro. Es el llamado «efecto cadena»: basta con estar cerca de una persona del grupo grande para unirse a él. El **promedio** obtiene la mejor *silhouette* (0,152), pero separando solo a 7 personas atípicas de las otras 1.993. El **completo** forma dos grupos de tamaño parecido, pero con una *silhouette* de 0,005, lo que indica que están totalmente solapados. **Ward** queda en medio, con un grupo de 146 personas y una *silhouette* de 0,082. Analizamos este último, porque es el que separa un grupo con suficientes personas para estudiarlo sin que los dos estén totalmente solapados:
 
 ```{r dendrograma, fig.height=5}
 hc_ward <- jerarquicos$ward.D2
