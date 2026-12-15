@@ -136,3 +136,50 @@ Resulta interesante que la regresión logística, a pesar de ser el modelo más 
 Sin embargo, con el umbral de clasificación por defecto de 0,5, los modelos siguen clasificando a casi todas las personas como `Si`. Aunque la regresión logística consigue distinguir mejor entre las clases que ZeroR, su especificidad continúa siendo muy baja.
 
 Por este motivo, vamos a estudiar si el tratamiento del desbalanceo permite mejorar la clasificación de las personas de la clase minoritaria.
+
+### Tratamiento del desbalanceo
+
+Debido a la diferencia entre el número de observaciones de ambas clases, probamos dos técnicas de remuestreo (He y Garcia, 2009):
+
+-   **Submuestreo** (*down-sampling*): consiste en reducir el número de observaciones de la clase mayoritaria hasta igualarlo con el de la clase minoritaria.
+-   **Sobremuestreo** (*up-sampling*): consiste en replicar observaciones de la clase minoritaria hasta equilibrar ambas clases.
+
+Aplicamos las dos técnicas a la regresión logística, puesto que ha obtenido el mayor AUC en la comparación anterior. También probamos el submuestreo en el *random forest* para comprobar si el efecto es diferente en un modelo más complejo.
+
+Es importante que el remuestreo se realice únicamente sobre los datos utilizados para entrenar en cada partición de la validación cruzada. De esta manera, los datos de validación y de test mantienen su distribución original.
+
+```{r desbalanceo}
+# Submuestreo y sobremuestreo dentro de la validación cruzada
+glm_down <- con_cache("glm_down", { set.seed(2026)
+  train(trainX, ytrain, method = "glm", family = "binomial", metric = "ROC", trControl = control_cv("down")) })
+glm_up <- con_cache("glm_up", { set.seed(2026)
+  train(trainX, ytrain, method = "glm", family = "binomial", metric = "ROC", trControl = control_cv("up")) })
+
+# Random forest con submuestreo (mtry fijado al mejor valor anterior)
+rf_down <- con_cache("rf_down", { set.seed(2026)
+  train(trainX, ytrain, method = "rf", metric = "ROC", trControl = control_cv("down"),
+        tuneGrid = mod_rf$bestTune, ntree = 200) })
+
+tabla_desbalanceo <- bind_rows(
+  metricas_cv(mod_glm,   "Logística · original"),
+  metricas_cv(glm_down,  "Logística · submuestreo"),
+  metricas_cv(glm_up,    "Logística · sobremuestreo"),
+  metricas_cv(mod_rf,    "Random forest · original"),
+  metricas_cv(rf_down,   "Random forest · submuestreo"))
+kable(tabla_desbalanceo, digits = 3, caption = "Efecto del tratamiento del desbalanceo (validación cruzada)")
+write.csv(tabla_desbalanceo, "resultados/tabla_desbalanceo.csv", row.names = FALSE)
+```
+
+**Interpretación de los resultados**
+
+En la regresión logística, ninguna de las dos técnicas consigue mejorar el AUC respecto al modelo original. De hecho, con el submuestreo disminuye ligeramente. Una posible explicación es la pérdida de información, ya que esta técnica elimina más del 80 % de las observaciones de la clase mayoritaria en cada partición de entrenamiento.
+
+En el caso del *random forest*, el submuestreo sí permite mejorar el AUC, pasando de `r fmt(tabla_desbalanceo$AUC[4])` a `r fmt(tabla_desbalanceo$AUC[5])`. Sin embargo, sigue obteniendo un resultado inferior al de la regresión logística.
+
+La principal mejora del remuestreo se observa en la sensibilidad y la especificidad. La regresión logística pasa de no identificar a ninguna persona de la clase `No` a reconocer correctamente una parte importante de ellas, aunque a cambio disminuye la sensibilidad.
+
+Como consecuencia, la *balanced accuracy* aumenta de 0,5 a `r fmt(max(tabla_desbalanceo[["Balanced acc."]][2:3]))`. Los resultados obtenidos mediante submuestreo y sobremuestreo son bastante similares.
+
+Teniendo en cuenta estos resultados, consideramos más conveniente mantener la regresión logística entrenada con los datos originales y estudiar el ajuste de su umbral de clasificación. Así podemos buscar un mejor equilibrio entre la sensibilidad y la especificidad sin necesidad de eliminar ni replicar observaciones.
+
+En el apartado de evaluación seleccionaremos este umbral mediante las predicciones obtenidas durante la validación cruzada, utilizando el índice de Youden y reservando el conjunto de test para comprobar el rendimiento final del modelo.
