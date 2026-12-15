@@ -187,30 +187,30 @@ round(100 * prop.table(table(Cluster = km_pc2$ajustes[[1]]$cluster,
 
 #### Clustering jerárquico
 
-En el clustering jerárquico no necesitamos elegir k: empieza con cada persona en su propio grupo y va uniendo los dos grupos más cercanos hasta que queda uno solo. El resultado se dibuja en el **dendrograma**, que se corta a la altura que dé el número de grupos que queremos. Lo aplicamos a la muestra de 2.000 personas probando tres enlaces posibles:
+En el clustering jerárquico no necesitamos elegir k: empieza con cada persona en su propio grupo y va uniendo los dos grupos más cercanos hasta que queda uno solo. El resultado se dibuja en el **dendrograma**, que se corta a la altura que dé el número de grupos que queremos. Lo aplicamos a la muestra de 2.000 personas probando cuatro enlaces posibles:
 
+- **Mínimo** (`single`): la distancia entre sus dos personas más cercanas.
 - **Completo** (`complete`): la distancia entre sus dos personas más alejadas.
 - **Promedio** (`average`): la distancia media entre todas sus personas.
 - **Ward** (`ward.D2`): une los grupos que menos aumentan la variabilidad interna.
 
-Los comparamos cortando en 2 grupos, como en k-means, con la *silhouette* y la **correlación cofenética**, que mide cuánto respeta el árbol las distancias originales (1 es lo mejor).
+Los comparamos cortando en 2 grupos, como en k-means, con la *silhouette* y el tamaño del grupo más pequeño.
 
 ```{r jerarquico}
-enlaces <- c("complete", "average", "ward.D2")
+enlaces <- c("single", "complete", "average", "ward.D2")
 jerarquicos <- map(enlaces, ~ hclust(dist_muestra, method = .x)) %>% set_names(enlaces)
 
-# Para cada enlace: correlación cofenética, silhouette y tamaño del grupo más pequeño
+# Para cada enlace: silhouette y tamaño del grupo más pequeño
 tabla_hc <- imap_dfr(jerarquicos, function(hc, enlace) { 
   grupos <- cutree(hc, k = 2)                         # corta el árbol en 2 grupos
   tibble(Enlace = enlace,
-         `Correlación cofenética` = cor(cophenetic(hc), dist_muestra),
          `Silhouette (k = 2)` = mean(silhouette(grupos, dist_muestra)[, 3]),
          `Tamaño del grupo menor` = min(table(grupos)))
 })
 kable(tabla_hc, digits = 3, caption = "Clustering jerárquico con distintos enlaces (muestra de 2.000)") 
 ```
 
-**Interpretación.** No se encuentran grupos razonables con ninguno de los enlaces probados. El **promedio** obtiene los mejores valores, pero separando solo a 7 personas atípicas de las otras 1.993. El **completo** forma dos grupos de tamaño parecido, pero con una *silhouette* de 0,005, lo que indica que están totalmente solapados. **Ward** queda en medio, con un grupo de 146 personas y una *silhouette* de 0,082. Analizamos este último:
+**Interpretación.** No se encuentran grupos razonables con ninguno de los enlaces probados. El **mínimo** deja a una sola persona en un grupo y a las otras 1.999 en el otro. Es el llamado «efecto cadena»: basta con estar cerca de una persona del grupo grande para unirse a él. El **promedio** obtiene la mejor *silhouette* (0,152), pero separando solo a 7 personas atípicas de las otras 1.993. El **completo** forma dos grupos de tamaño parecido, pero con una *silhouette* de 0,005, lo que indica que están totalmente solapados. **Ward** queda en medio, con un grupo de 146 personas y una *silhouette* de 0,082. Analizamos este último, porque es el que separa un grupo con suficientes personas para estudiarlo sin que los dos estén totalmente solapados:
 
 ```{r dendrograma, fig.height=5}
 hc_ward <- jerarquicos$ward.D2
@@ -234,7 +234,7 @@ round(100 * prop.table(table(Ward = grupos_ward, kmeans = km2$cluster[muestra]),
 round(100 * prop.table(table(Ward = grupos_ward, Presenta = datos_raw[[objetivo]][muestra]), 1), 1)
 ```
 
-**Interpretación.** Ocurre lo mismo que con k-means: el grupo pequeño se forma por una única variable, `Self_Harm_Thoughts`. De sus 146 personas, 145 declaran pensamientos de autolesión, mientras que en el otro grupo solo los declaran 7 de 1.854; en las demás variables casi no hay diferencias. Además, Ward y k-means no encuentran los mismos grupos: los dos grupos de Ward se reparten de forma parecida entre los de k-means (el 81,6 % y el 86,3 % cae en el más grande). La correlación cofenética de Ward (0,371) también es baja, así que el árbol no representa bien las distancias originales. Tampoco **se corresponden con la variable objetivo**, porque presenta un problema el 92,5 % de un grupo y el 91,8 % del otro.
+**Interpretación.** Ocurre lo mismo que con k-means: el grupo pequeño se forma por una única variable, `Self_Harm_Thoughts`. De sus 146 personas, 145 declaran pensamientos de autolesión, mientras que en el otro grupo solo los declaran 7 de 1.854; en las demás variables casi no hay diferencias. Además, Ward y k-means no encuentran los mismos grupos: los dos grupos de Ward se reparten de forma parecida entre los de k-means (el 81,6 % y el 86,3 % cae en el más grande). Tampoco **se corresponden con la variable objetivo**, porque presenta un problema el 92,5 % de un grupo y el 91,8 % del otro.
 
 **Conclusión del clustering.** No hay perfiles naturales de personas en estos datos. Cada método corta por un sitio distinto, k-means por la medicación (o por otra variable, según la semilla) y Ward por los pensamientos de autolesión, y en ninguno de los dos casos los grupos sirven para distinguir a quienes presentan un problema. Es coherente con lo que vimos en la exploración y en el PCA: las variables no están relacionadas entre sí, así que no pueden formar perfiles.
 

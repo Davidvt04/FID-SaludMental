@@ -1,0 +1,115 @@
+### Selección de variables
+
+> **Fase KDD: transformación y reducción. Responde a P3 (junto con el PCA del análisis no supervisado).**
+
+Con `r ncol(trainX)` columnas y una señal débil, es razonable pensar que muchas variables solo aportan ruido. Aplicamos tres familias de métodos de selección:
+
+1.  **Filtro:** variables con asociación significativa con la objetivo en los contrastes univariantes, recalculados **solo con el entrenamiento** para no usar información del test.
+2.  ***Wrapper*****: eliminación recursiva de variables (RFE)** con regresión logística, guiada por el AUC.
+3.  **Embebido: lasso** (no visto en clase; Friedman et al., 2010), una regresión logística con penalización L1 que lleva a cero los coeficientes de las variables poco útiles mientras se entrena.
+
+```{r seleccion-filtro}
+# 1. FILTRO: contrastes univariantes recalculados con el entrenamiento
+datos_train_orig <- datos_raw[indices, ]                          # entrenamiento sin preprocesar
+contrastes_train <- contrastes_univariantes(datos_train_orig, objetivo)
+vars_filtro <- contrastes_train %>% filter(Significativa) %>% pull(Variable)
+vars_filtro
+```
+
+```{r seleccion-rfe}
+# 2. WRAPPER (RFE): funciones de regresión logística de caret, con el AUC como criterio
+funciones_rfe <- lrFuncs
+funciones_rfe$summary <- twoClassSummary
+rfe_res <- con_cache("rfe", {
+  set.seed(2026)
+  rfe(x = trainX, y = ytrain, sizes = c(5, 10, 15, 20, 30, 45, 60), metric = "ROC",
+      rfeControl = rfeControl(functions = funciones_rfe, method = "cv", number = 5, index = folds))
+})
+rfe_res
+plot(rfe_res, type = c("g", "o"), main = "RFE: AUC según el número de variables")
+vars_rfe <- predictors(rfe_res)
+```
+
+```{r seleccion-lasso, fig.height=4}
+# 3. EMBEBIDO (lasso): alpha = 1 (penalización L1); se ajusta la fuerza de la penalización lambda
+mod_lasso <- con_cache("lasso", {
+  set.seed(2026)
+  train(trainX, ytrain, method = "glmnet", metric = "ROC", trControl = control_cv(),
+        tuneGrid = expand.grid(alpha = 1, lambda = 10^seq(-4, -1, length.out = 25)))
+})
+plot(mod_lasso, main = "Lasso: AUC según la penalización lambda")
+mod_lasso$bestTune
+
+# Columnas con coeficiente distinto de cero para el lambda elegido
+coef_lasso <- coef(mod_lasso$finalModel, s = mod_lasso$bestTune$lambda)
+vars_lasso <- setdiff(rownames(coef_lasso)[as.vector(coef_lasso != 0)], "(Intercept)")
+length(vars_lasso)
+```
+
+Comparamos qué variables originales elige cada método (para el RFE y el lasso, una variable categórica cuenta como elegida si lo es alguna de sus categorías):
+
+```{r consenso}
+seleccion <- tibble(Variable = predictoras) %>%
+  mutate(Filtro = Variable %in% vars_filtro,
+         RFE    = Variable %in% original_de(vars_rfe),
+         Lasso  = Variable %in% original_de(vars_lasso),
+         Votos  = Filtro + RFE + Lasso) %>%
+  arrange(desc(Votos))
+write.csv(seleccion, "resultados/consenso_seleccion.csv", row.names = FALSE)
+
+# Variables elegidas por al menos dos métodos
+seleccion %>% filter(Votos >= 2) %>%
+  mutate(across(Filtro:Lasso, ~ ifelse(.x, "✔", ""))) %>%
+  kable(caption = "Variables seleccionadas por al menos dos de los tres métodos")
+
+# Número de variables originales que elige cada método
+colSums(seleccion[, c("Filtro", "RFE", "Lasso")])
+vars_consenso <- seleccion %>% filter(Votos >= 2) %>% pull(Variable)
+```
+
+Para responder a la pregunta P3, entrenamos la regresión logística con cada subconjunto y, además, **sin el bloque de tratamiento**, y lo comparamos con el modelo con todas las variables sobre las mismas particiones:
+
+```{r modelos-seleccion}
+# Logística con cada subconjunto de columnas one-hot (función glm_con() en R/funciones_modelos.R)
+glm_filtro    <- glm_con("glm_filtro",   columnas_de(vars_filtro))
+glm_rfe       <- glm_con("glm_rfe",      vars_rfe)
+glm_consenso  <- glm_con("glm_consenso", columnas_de(vars_consenso))
+glm_sin_trat  <- glm_con("glm_sin_trat", columnas_de(setdiff(predictoras, bloques$Tratamiento)))
+
+tabla_seleccion <- bind_rows(
+  metricas_cv(mod_glm,      "Todas las variables"),
+  metricas_cv(glm_filtro,   "Filtro (contrastes)"),
+  metricas_cv(glm_rfe,      "Wrapper (RFE)"),
+  metricas_cv(mod_lasso,    "Embebido (lasso)"),
+  metricas_cv(glm_consenso, "Consenso (≥ 2 métodos)"),
+  metricas_cv(glm_sin_trat, "Sin bloque de tratamiento")) %>%
+  mutate(`Nº columnas` = c(ncol(trainX), length(columnas_de(vars_filtro)), length(vars_rfe),
+                          length(vars_lasso), length(columnas_de(vars_consenso)),
+                          length(columnas_de(setdiff(predictoras, bloques$Tratamiento)))),
+         .after = Modelo) %>%
+  select(-Sensibilidad, -Especificidad, -`Balanced acc.`)     # con umbral 0,5 no aportan nada
+kable(tabla_seleccion, digits = 4, caption = "Regresión logística con distintos subconjuntos de variables (AUC en validación cruzada)")
+write.csv(tabla_seleccion, "resultados/tabla_seleccion.csv", row.names = FALSE)
+
+# ¿Son significativas las diferencias frente al modelo con todas las variables?
+comp_sel <- resamples(list(Todas = mod_glm, Filtro = glm_filtro, RFE = glm_rfe, Lasso = mod_lasso,
+                           Consenso = glm_consenso, SinTratamiento = glm_sin_trat))
+tabla_dif <- summary(diff(comp_sel, metric = "ROC"))$table$ROC
+tibble(`Comparado con "Todas"` = colnames(tabla_dif)[-1],
+       `Diferencia de AUC (Todas - otro)` = as.numeric(tabla_dif[1, -1]),   # diagonal superior
+       `p-valor (Bonferroni)` = as.numeric(tabla_dif[-1, 1])) %>%           # diagonal inferior
+  kable(caption = "Contraste emparejado frente al modelo con todas las variables")
+```
+
+```{r cifras-seleccion, include=FALSE}
+auc_sel <- setNames(tabla_seleccion$AUC, tabla_seleccion$Modelo)
+```
+
+**Interpretación.** Reducir variables **no empeora el modelo**: con las `r length(columnas_de(vars_filtro))` columnas del filtro, las `r length(vars_rfe)` del RFE o las `r length(columnas_de(vars_consenso))` del consenso se obtiene un AUC de entre `r fmt(min(auc_sel[c("Filtro (contrastes)", "Wrapper (RFE)", "Consenso (≥ 2 métodos)")]))` y `r fmt(max(auc_sel[c("Filtro (contrastes)", "Wrapper (RFE)", "Consenso (≥ 2 métodos)")]))`, frente al `r fmt(auc_sel[1])` del modelo con las `r ncol(trainX)` columnas. Pero esa pequeña mejora es **optimista** (sesgo de selección): el filtro y el RFE eligieron las variables con todo el entrenamiento y aquí se evalúan sobre esas mismas particiones, así que la validación cruzada ya no mide datos «nuevos». El propio RFE, que repite la selección dentro de cada partición, estima un AUC de `r fmt(max(rfe_res$results$ROC))`, más cerca del modelo completo. El conjunto de test lo confirmará. El lasso, que conserva `r length(vars_lasso)` columnas con una penalización suave, queda en medio. Ninguna diferencia frente al modelo completo es significativa, así que la conclusión prudente es que **se puede prescindir de más de la mitad de las variables sin perder capacidad predictiva**. Filtro, RFE y lasso coinciden casi por completo en el núcleo de variables relevantes (estrés laboral y económico, antecedentes familiares, trauma, los síntomas, apoyo social y soledad). Quitar el bloque de tratamiento **no cambia** el AUC, lo que confirma que **no hay fuga de información** por esas variables.
+
+```{r modelo-final}
+# Elegimos como modelo final la logística con las variables del consenso: rinde como la
+# mejor opción y es la más sencilla y estable (variables respaldadas por varios métodos).
+mod_final  <- glm_consenso
+cols_final <- columnas_de(vars_consenso)
+```
