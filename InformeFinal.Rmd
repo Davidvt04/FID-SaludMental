@@ -138,22 +138,14 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 ## Prompts de ejemplo
 
 1.  **Cuestionar decisiones metodológicas:** *«Para el análisis de clustering, ¿qué tamaño de muestra sería razonable utilizar sobre un conjunto de 10.000 observaciones? ¿Qué criterios debería seguir para elegir el rango de valores de k que voy a probar?»*. Nos ayudó a justificar la selección de una muestra de 2.000 registros y el intervalo inicial de k entre 2 y 8.
-
 2.  **Verificar lo que afirma la IA:** *«En la interpretación de los resultados se afirma que ampliar el rango hasta k=15 tampoco mejora la silhouette. ¿Qué cálculos tendría que realizar para comprobarlo y cómo puedo verificar que esa afirmación está respaldada por el código?»*. Nos permitió detectar que algunas conclusiones del informe no estaban suficientemente respaldadas por los cálculos realizados. Es el origen del error 1 de la auditoría.
-
 3.  **Asegurar la reproducibilidad:** *«Antes de integrar los cambios en Git, necesito asegurarme de que el documento completo compila. Analiza las dependencias entre las siete secciones, indicando qué objetos, variables y paquetes necesita cada una y en qué orden deberían ejecutarse»*. Con la respuesta organizamos la integración de las secciones y evitamos problemas de dependencias al compilar el documento.
-
 4.  **Poner a prueba los resultados:** *«Los índices silhouette obtenidos son bastante bajos. ¿Qué otras comprobaciones puedo realizar para evaluar la calidad y estabilidad de los grupos antes de sacar conclusiones sobre la existencia de perfiles naturales?»*. Nos llevó a repetir k-means con distintas semillas, comprobar la estabilidad de la división en dos grupos e incorporar estas limitaciones a la interpretación de los resultados.
-
 5.  **Completar el análisis del PCA:** *«Quiero estudiar si las dos primeras componentes principales permiten distinguir visualmente las clases de la variable objetivo. ¿Cómo puedo representar ambas clases en el mismo gráfico y analizar qué variables contribuyen más a cada componente?»*. Nos permitió ampliar la interpretación del PCA, incorporando el análisis de las diferencias entre clases y las contribuciones de las variables.
-
 6.  **Revisar el análisis supervisado:** *«Revisa la interpretación de los resultados de los clasificadores y del tratamiento del desbalanceo, manteniendo el código original y comprobando que las conclusiones sean coherentes con las métricas obtenidas»*. Nos ayudó a mejorar la explicación de los resultados y a diferenciar la capacidad de discriminación del modelo del rendimiento asociado a un determinado umbral de clasificación.
-
 7.  **Comprender la evaluación del modelo final:** *«Explícame de forma sencilla qué son los deciles y para qué se utilizan en nuestro proyecto»*. Nos permitió comprender mejor cómo evaluar la capacidad del modelo para diferenciar grupos con distintos niveles de riesgo estimado.
-
 8.  **Revisar la calidad de los datos:** *«Revisa las comprobaciones de calidad de la sección 1. ¿Hay algún tipo de error de datos, como valores imposibles, inconsistencias entre variables o codificaciones extrañas, que no estemos comprobando?»*. Nos permitió añadir dos comprobaciones: personas que toman medicación sin haber buscado nunca tratamiento y personas que suman más de 24 horas al día entre sueño y pantalla. Es el origen del error 5 de la auditoría.
-
-    **9. Evitar la fuga de información en el preprocesado:** *«Comprueba que ningún paso del preprocesado utiliza información del conjunto de test, como los niveles de las variables categóricas o las medias y desviaciones usadas para estandarizar.»*. Nos ayudó a confirmar que la estandarización usa solo el entrenamiento y a corregir la explicación de cómo se fijan los niveles de las variables categóricas.
+9.  **Evitar la fuga de información en el preprocesado:** *«Comprueba que ningún paso del preprocesado utiliza información del conjunto de test, como los niveles de las variables categóricas o las medias y desviaciones usadas para estandarizar.»*. Nos ayudó a confirmar que la estandarización usa solo el entrenamiento y a corregir la explicación de cómo se fijan los niveles de las variables categóricas.
 
 ## Auditoría crítica
 
