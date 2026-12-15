@@ -30,13 +30,9 @@ options(width = 110, scipen = 999, dplyr.summarise.inform = FALSE)
 knitr::opts_knit$set(root.dir = normalizePath("."))
 ```
 
-```{r librerias, code = readLines("R/configuracion.R")}
-```
-
-```{r funciones-datos, code = readLines("R/funciones_datos.R")}
-```
-
-```{r funciones-modelos, code = readLines("R/funciones_modelos.R")}
+```{css, echo=FALSE}
+/* Título algo más pequeño para que ocupe dos líneas */
+h1.title { font-size: 25px; }
 ```
 
 # Resumen {.unnumbered}
@@ -83,6 +79,15 @@ Además de estas preguntas técnicas, planteamos tres **preguntas de fondo** sob
 En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con una pregunta para cada una: (1) **selección y comprensión** de los datos (P1); (2) **preprocesado y exploración** (P2); (3) **transformación y reducción** de la dimensión (P3); (4) **minería de datos supervisada**, para clasificar a las personas según presenten o no un problema (P4); (5) **minería de datos no supervisada**, para buscar grupos y patrones sin usar la variable objetivo (P5); y (6) **evaluación e interpretación** de los resultados (P6). Las preguntas de fondo (F1–F3) se responderán a partir de los resultados globales.
 
 # Pipeline software de análisis
+
+```{r librerias, code = readLines("R/configuracion.R")}
+```
+
+```{r funciones-datos, code = readLines("R/funciones_datos.R")}
+```
+
+```{r funciones-modelos, code = readLines("R/funciones_modelos.R")}
+```
 
 ```{r child = "secciones/01_datos_eda.Rmd"}
 ```
