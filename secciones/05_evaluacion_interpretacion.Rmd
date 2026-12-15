@@ -1,0 +1,32 @@
+
+### Ajuste del umbral de decisión
+
+> **Fase KDD: evaluación e interpretación. Este apartado y los dos siguientes responden a P6.**
+
+Como hemos visto en el apartado anterior, el umbral de clasificación de 0,5 no resulta adecuado para nuestro conjunto de datos, ya que aproximadamente el 92 % de las observaciones pertenece a la clase positiva.
+
+Para buscar un umbral más adecuado utilizamos el índice de Youden (Youden, 1950), que se calcula como la suma de la sensibilidad y la especificidad menos 1. El objetivo es encontrar el punto de la curva ROC que consiga un mayor equilibrio entre ambas métricas.
+
+El umbral se obtiene a partir de las predicciones de validación cruzada correspondientes a las observaciones que no han participado en el entrenamiento de cada partición. De esta forma, evitamos utilizar el conjunto de test para elegirlo.
+
+```{r umbral, fig.height=4.5}
+# Predicciones de validación cruzada del modelo final
+oof <- mod_final$pred
+roc_oof <- roc(oof$obs, oof$Si, levels = c("No", "Si"), direction = "<", quiet = TRUE)
+
+# Selección del umbral mediante el índice de Youden
+umbral_opt <- coords(roc_oof, "best", best.method = "youden",
+                     ret = c("threshold", "sensitivity", "specificity"))[1, ]
+umbral_opt
+umbral <- umbral_opt$threshold
+
+# Representación de la curva ROC y del umbral seleccionado
+plot(roc_oof, print.thres = umbral, print.auc = TRUE, legacy.axes = TRUE,
+     main = "ROC de validación cruzada del modelo final y umbral de Youden")
+```
+
+El umbral obtenido es `r fmt(umbral)`. A partir de este valor, una observación se clasifica como `Si` cuando la probabilidad estimada por el modelo es igual o superior al umbral.
+
+El valor obtenido es relativamente alto, algo que resulta coherente con la elevada proporción de observaciones de la clase positiva. Con este ajuste buscamos mejorar la identificación de la clase minoritaria sin reducir excesivamente la sensibilidad.
+
+
