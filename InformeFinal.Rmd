@@ -43,17 +43,17 @@ Los problemas de salud mental afectan a millones de personas, y conocer qué fac
 
 ## Antecedentes
 
-Según la Organización Mundial de la Salud (OMS, 2022), en 2019 aproximadamente 970 millones de personas sufrían algún trastorno mental, como ansiedad y depresión. 
+Según la Organización Mundial de la Salud (OMS, 2022), en 2019 aproximadamente 970 millones de personas sufrían algún trastorno mental, como ansiedad y depresión.
 
-La salud mental se puede relacionar con diversos factores: sociodemográficos (edad, ingresos, estado civil...), laborales (estrés, acoso, conciliación...),  estilo de vida (sueño, ejercicio, alcohol, tabaco, uso de pantallas, redes sociales...), clínicos (antecedentes familiares, traumas...) y sociales (apoyo social, soledad...). Muchos de esos factores se recogen en el dataset que se analiza en este estudio, donde buscamos aplicar técnicas vistas en la asignatura Fundamentos de Ingeniería de Datos para detectar a personas en riesgo.
+La salud mental se puede relacionar con diversos factores: sociodemográficos (edad, ingresos, estado civil...), laborales (estrés, acoso, conciliación...), estilo de vida (sueño, ejercicio, alcohol, tabaco, uso de pantallas, redes sociales...), clínicos (antecedentes familiares, traumas...) y sociales (apoyo social, soledad...). Muchos de esos factores se recogen en el dataset que se analiza en este estudio, donde buscamos aplicar técnicas vistas en la asignatura Fundamentos de Ingeniería de Datos para detectar a personas en riesgo.
 
 ## Motivación
 
-Nuestro conjunto de datos *Global Mental Health & Lifestyle Survey*, publicado en Kaggle, reúne en una única tabla 50 características para 10.000 personas (simuladas, los valores se han generado artificialmente). La variable objetivo indica la **probable presencia** de un problema de salud mental y se calculó con una puntuación de riesgo probabilística a partir de los síntomas, el estrés, los antecedentes y los factores sociales. En este estudio queremos aplicar el ciclo completo aprendido en la asignatura: inspección y limpieza, análisis exploratorio, preprocesado, aprendizaje supervisado y no supervisado, y evaluación. 
+Nuestro conjunto de datos *Global Mental Health & Lifestyle Survey*, publicado en Kaggle, reúne en una única tabla 50 características para 10.000 personas (simuladas, los valores se han generado artificialmente). La variable objetivo indica la **probable presencia** de un problema de salud mental y se calculó con una puntuación de riesgo probabilística a partir de los síntomas, el estrés, los antecedentes y los factores sociales. En este estudio queremos aplicar el ciclo completo aprendido en la asignatura: inspección y limpieza, análisis exploratorio, preprocesado, aprendizaje supervisado y no supervisado, y evaluación.
 
 Se plantean inicialmente dos dificultades reales: el gran desbalanceo de la variable objetivo (92,2 % frente a 7,8 %) y el riesgo de fuga de información a partir de variables como el diagnóstico previo, la terapia o la medicación.
 
-Como los datos son simulados, nuestro estudio se orienta a  comprobar si nuestro análisis es capaz de recuperar los factores relevantes sin conocerlos de antemano, que son aquellos usados por el generador para crear la variable objetivo. Además, queremos destacar un error frecuente: el notebook de Kaggle que acompaña a estos datos presenta una *accuracy* del 92,15 % como prueba de una gran capacidad predictiva, pero realmente ese porcentaje es el resultado de predecir siempre la clase mayoritaria, como un ZeroR. 
+Como los datos son simulados, nuestro estudio se orienta a comprobar si nuestro análisis es capaz de recuperar los factores relevantes sin conocerlos de antemano, que son aquellos usados por el generador para crear la variable objetivo. Además, queremos destacar un error frecuente: el notebook de Kaggle que acompaña a estos datos presenta una *accuracy* del 92,15 % como prueba de una gran capacidad predictiva, pero realmente ese porcentaje es el resultado de predecir siempre la clase mayoritaria, como un ZeroR.
 
 ## Objetivo y preguntas de investigación
 
@@ -137,14 +137,23 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 
 ## Prompts de ejemplo
 
-1. **Cuestionar decisiones metodológicas:** *«Para el análisis de clustering, ¿qué tamaño de muestra sería razonable utilizar sobre un conjunto de 10.000 observaciones? ¿Qué criterios debería seguir para elegir el rango de valores de k que voy a probar?»*. Nos ayudó a justificar la selección de una muestra de 2.000 registros y el intervalo inicial de k entre 2 y 8.
-2. **Verificar lo que afirma la IA:** *«En la interpretación de los resultados se afirma que ampliar el rango hasta k=15 tampoco mejora la silhouette. ¿Qué cálculos tendría que realizar para comprobarlo y cómo puedo verificar que esa afirmación está respaldada por el código?»*. Nos permitió detectar que algunas conclusiones del informe no estaban suficientemente respaldadas por los cálculos realizados. Es el origen del error 1 de la auditoría.
-3. **Asegurar la reproducibilidad:** *«Antes de integrar los cambios en Git, necesito asegurarme de que el documento completo compila. Analiza las dependencias entre las siete secciones, indicando qué objetos, variables y paquetes necesita cada una y en qué orden deberían ejecutarse»*. Con la respuesta organizamos la integración de las secciones y evitamos problemas de dependencias al compilar el documento.
-4. **Poner a prueba los resultados:** *«Los índices silhouette obtenidos son bastante bajos. ¿Qué otras comprobaciones puedo realizar para evaluar la calidad y estabilidad de los grupos antes de sacar conclusiones sobre la existencia de perfiles naturales?»*. Nos llevó a repetir k-means con distintas semillas, comprobar la estabilidad de la división en dos grupos e incorporar estas limitaciones a la interpretación de los resultados.
-5. **Completar el análisis del PCA:** *«Quiero estudiar si las dos primeras componentes principales permiten distinguir visualmente las clases de la variable objetivo. ¿Cómo puedo representar ambas clases en el mismo gráfico y analizar qué variables contribuyen más a cada componente?»*. Nos permitió ampliar la interpretación del PCA, incorporando el análisis de las diferencias entre clases y las contribuciones de las variables.
-6. **Revisar el análisis supervisado:** *«Revisa la interpretación de los resultados de los clasificadores y del tratamiento del desbalanceo, manteniendo el código original y comprobando que las conclusiones sean coherentes con las métricas obtenidas»*. Nos ayudó a mejorar la explicación de los resultados y a diferenciar la capacidad de discriminación del modelo del rendimiento asociado a un determinado umbral de clasificación.
-7. **Comprender la evaluación del modelo final:** *«Explícame de forma sencilla qué son los deciles y para qué se utilizan en nuestro proyecto»*. Nos permitió comprender mejor cómo evaluar la capacidad del modelo para diferenciar grupos con distintos niveles de riesgo estimado.
+1.  **Cuestionar decisiones metodológicas:** *«Para el análisis de clustering, ¿qué tamaño de muestra sería razonable utilizar sobre un conjunto de 10.000 observaciones? ¿Qué criterios debería seguir para elegir el rango de valores de k que voy a probar?»*. Nos ayudó a justificar la selección de una muestra de 2.000 registros y el intervalo inicial de k entre 2 y 8.
 
+2.  **Verificar lo que afirma la IA:** *«En la interpretación de los resultados se afirma que ampliar el rango hasta k=15 tampoco mejora la silhouette. ¿Qué cálculos tendría que realizar para comprobarlo y cómo puedo verificar que esa afirmación está respaldada por el código?»*. Nos permitió detectar que algunas conclusiones del informe no estaban suficientemente respaldadas por los cálculos realizados. Es el origen del error 1 de la auditoría.
+
+3.  **Asegurar la reproducibilidad:** *«Antes de integrar los cambios en Git, necesito asegurarme de que el documento completo compila. Analiza las dependencias entre las siete secciones, indicando qué objetos, variables y paquetes necesita cada una y en qué orden deberían ejecutarse»*. Con la respuesta organizamos la integración de las secciones y evitamos problemas de dependencias al compilar el documento.
+
+4.  **Poner a prueba los resultados:** *«Los índices silhouette obtenidos son bastante bajos. ¿Qué otras comprobaciones puedo realizar para evaluar la calidad y estabilidad de los grupos antes de sacar conclusiones sobre la existencia de perfiles naturales?»*. Nos llevó a repetir k-means con distintas semillas, comprobar la estabilidad de la división en dos grupos e incorporar estas limitaciones a la interpretación de los resultados.
+
+5.  **Completar el análisis del PCA:** *«Quiero estudiar si las dos primeras componentes principales permiten distinguir visualmente las clases de la variable objetivo. ¿Cómo puedo representar ambas clases en el mismo gráfico y analizar qué variables contribuyen más a cada componente?»*. Nos permitió ampliar la interpretación del PCA, incorporando el análisis de las diferencias entre clases y las contribuciones de las variables.
+
+6.  **Revisar el análisis supervisado:** *«Revisa la interpretación de los resultados de los clasificadores y del tratamiento del desbalanceo, manteniendo el código original y comprobando que las conclusiones sean coherentes con las métricas obtenidas»*. Nos ayudó a mejorar la explicación de los resultados y a diferenciar la capacidad de discriminación del modelo del rendimiento asociado a un determinado umbral de clasificación.
+
+7.  **Comprender la evaluación del modelo final:** *«Explícame de forma sencilla qué son los deciles y para qué se utilizan en nuestro proyecto»*. Nos permitió comprender mejor cómo evaluar la capacidad del modelo para diferenciar grupos con distintos niveles de riesgo estimado.
+
+8.  **Revisar la calidad de los datos:** *«Revisa las comprobaciones de calidad de la sección 1. ¿Hay algún tipo de error de datos, como valores imposibles, inconsistencias entre variables o codificaciones extrañas, que no estemos comprobando?»*. Nos permitió añadir dos comprobaciones: personas que toman medicación sin haber buscado nunca tratamiento y personas que suman más de 24 horas al día entre sueño y pantalla. Es el origen del error 5 de la auditoría.
+
+    **9. Evitar la fuga de información en el preprocesado:** *«Comprueba que ningún paso del preprocesado utiliza información del conjunto de test, como los niveles de las variables categóricas o las medias y desviaciones usadas para estandarizar.»*. Nos ayudó a confirmar que la estandarización usa solo el entrenamiento y a corregir la explicación de cómo se fijan los niveles de las variables categóricas.
 
 ## Auditoría crítica
 
@@ -168,6 +177,11 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 - **Cómo lo detectamos:** durante la revisión de la interpretación de los resultados, comprobamos que la similitud entre ambas métricas no permite descartar completamente el sobreajuste.
 - **Cómo lo corregimos:** modificamos la conclusión para indicar que no se observan diferencias importantes entre ambas evaluaciones, aunque la capacidad predictiva del modelo sigue siendo limitada.
 
+**Error 5: una alucinación sobre variables que no existen.** Al preguntarle qué comprobaciones de calidad faltaban (prompt 8), la IA propuso buscar pesos y tensiones arteriales imposibles y comprobar que «el IMC cuadre con peso y altura». Nuestra encuesta no tiene peso, altura, IMC ni tensión arterial.
+
+- **Cómo lo detectamos:** la IA había respondido sin ver los datos, suponiendo que una encuesta de salud tendría esas variables.
+
+- **Cómo lo corregimos:** descartamos esas propuestas y las sustituimos por comprobaciones basadas solo en columnas del fichero.
 
 # Bibliografía
 
