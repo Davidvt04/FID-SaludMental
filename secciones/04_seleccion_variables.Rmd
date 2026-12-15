@@ -6,7 +6,7 @@ Con `r ncol(trainX)` columnas y una señal débil, es razonable pensar que mucha
 
 1.  **Filtro:** variables con asociación significativa con la objetivo en los contrastes univariantes, recalculados **solo con el entrenamiento** para no usar información del test.
 2.  ***Wrapper*****: eliminación recursiva de variables (RFE)** con regresión logística, guiada por el AUC.
-3.  **Embebido: lasso** (no visto en clase; Friedman et al., 2010), una regresión logística con penalización L1 que lleva a cero los coeficientes de las variables poco útiles mientras se entrena.
+3.  **Embebido: lasso** (mencionado en clase, pero no aplicado a la selección de variables; Friedman et al., 2010), una regresión logística con penalización L1 que lleva a cero los coeficientes de las variables poco útiles mientras se entrena.
 
 ```{r seleccion-filtro}
 # 1. FILTRO: contrastes univariantes recalculados con el entrenamiento
