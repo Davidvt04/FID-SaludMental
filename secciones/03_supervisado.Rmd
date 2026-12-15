@@ -1,0 +1,55 @@
+## Análisis
+
+### Análisis supervisado: diseño experimental
+
+Para entrenar los modelos utilizamos el paquete CARET y aplicamos una validación cruzada de 5 particiones sobre el conjunto de entrenamiento. Utilizamos el AUC de la curva ROC como métrica principal para seleccionar los hiperparámetros.
+
+Todos los modelos utilizan las mismas particiones para que sus resultados sean comparables. El conjunto de test se reserva para la evaluación final.
+
+**Métricas de evaluación**
+
+Consideramos como clase positiva `Si`, que corresponde a las personas que presentan algún problema de salud mental según la etiqueta del conjunto de datos. Dado que aproximadamente el 92 % de las observaciones pertenece a esta clase, la *accuracy* por sí sola no es suficiente para evaluar los modelos.
+
+Por ello, utilizamos las siguientes métricas, estudiadas en la Lección 4:
+
+| Métrica | Qué mide | Interpretación en nuestro problema |
+|:-----------------------|:-----------------------|:-----------------------|
+| Matriz de confusión | Aciertos y errores de cada clase | Permite conocer qué casos clasifica correctamente el modelo |
+| *Accuracy* | Proporción total de aciertos | Puede resultar engañosa debido al desbalanceo de las clases |
+| Sensibilidad | Proporción de positivos reales detectados | Personas con problemas de salud mental que el modelo identifica correctamente |
+| Especificidad | Proporción de negativos reales detectados | Personas sin problemas de salud mental que el modelo identifica correctamente |
+| *Balanced accuracy* | Media de la sensibilidad y la especificidad | Permite evaluar ambas clases con el mismo peso |
+| AUC (área bajo la curva ROC) | Capacidad del modelo para distinguir entre las dos clases | No depende de un umbral concreto. Un valor de 0,5 indica una discriminación equivalente al azar y un valor de 1 indica una discriminación perfecta |
+
+```{r control}
+# Particiones fijas de la validación cruzada (las mismas para todos los modelos)
+set.seed(2026)
+folds <- createFolds(ytrain, k = 5, returnTrain = TRUE)
+
+# La configuración de la validación cruzada (control_cv()) y la extracción de sus métricas
+# (metricas_cv()) están en R/funciones_modelos.R
+```
+
+En nuestro caso, además del AUC, es especialmente importante tener en cuenta la especificidad, ya que nos permite comprobar si los modelos son capaces de identificar correctamente a las personas de la clase minoritaria.
+
+### Línea base: ZeroR
+
+Antes de comparar los diferentes clasificadores, utilizamos ZeroR como modelo de referencia. Este modelo predice siempre la clase más frecuente del conjunto de entrenamiento, sin tener en cuenta las variables predictoras.
+
+```{r zeror}
+# ZeroR con caret: el método "null" predice siempre la clase mayoritaria del entrenamiento
+mod_zeror <- train(trainX, ytrain, method = "null", trControl = trainControl(method = "none"))
+pred_zeror <- predict(mod_zeror, testX)
+cm_zeror <- confusionMatrix(pred_zeror, ytest, positive = "Si")
+cm_zeror
+
+# Comprobación del resultado de ZeroR sin utilizar caret
+clase_mayoritaria <- names(which.max(table(ytrain)))
+mean(ytest == clase_mayoritaria)   # accuracy idéntica
+```
+
+ZeroR obtiene una *accuracy* del `r pct(cm_zeror$overall["Accuracy"])`. Aunque inicialmente pueda parecer un buen resultado, su especificidad es 0, ya que no identifica correctamente a ninguna persona de la clase `No`.
+
+Además, tanto su *balanced accuracy* como su AUC son de 0,5. Estos resultados muestran por qué no debemos utilizar únicamente la *accuracy* cuando trabajamos con clases desbalanceadas.
+
+Utilizaremos este modelo como punto de partida para comprobar si los demás clasificadores consiguen distinguir mejor entre las dos clases.
