@@ -12,6 +12,8 @@ muestra <- sample(nrow(datos_esc), 2000)
 dist_muestra <- dist(datos_esc[muestra, ]) 
 ```
 
+La *silhouette* y el clustering jerárquico necesitan la distancia entre todas las parejas de personas: con las 10.000 serían unos 50 millones de distancias y con **2.000** se quedan en 2 millones. Por eso usamos una muestra aleatoria de 2.000 personas solo para esos cálculos, mientras que el PCA y k-means usan las 10.000. Más abajo comprobamos que la muestra es suficiente: la *silhouette* de k-means con k = 2 es de 0,045 con la muestra y de 0,044 con todas las personas.
+
 #### Reducción de la dimensionalidad: PCA
 
 ```{r pca, fig.height=4}
@@ -60,4 +62,83 @@ fviz_pca_biplot(pca, geom.ind = "point", select.ind = list(name = as.character(m
                 title = "Biplot del PCA: 2.000 personas y las 10 variables más contribuyentes")
 ```
 
-Las flechas apuntan en direcciones muy distintas y tienen longitudes parecidas, por lo que concluimos que ninguna variable domina las componentes y no hay grupos de variables que «viajen juntas», por lo que no hay redundancia. 
+Las flechas apuntan en direcciones muy distintas y tienen longitudes parecidas, por lo que concluimos que ninguna variable domina las componentes y no hay grupos de variables que «viajen juntas», por lo que no hay redundancia.
+
+#### k-means
+
+Vamos a usar k-means para dividir a las personas en grupos, de forma que las de un mismo grupo se parezcan lo máximo posible entre sí y sean muy distintas a las de otros grupos. Tenemos que elegir k de antemano, por lo que probamos de 2 a 8 grupos y los comparamos con dos medidas: la **WSS** (distancia de cada persona al centro de su grupo) y la ***silhouette*** (lo bien separados que están los grupos, 1 es lo mejor y 0 significa que se solapan). No probamos más de 8 porque buscamos perfiles que se puedan describir, y con demasiados grupos sería difícil interpretarlos. Después del gráfico comprobamos que ampliar el rango hasta 15 tampoco mejora la *silhouette*, que no pasa de 0,020.
+
+```{r kmeans-k, fig.height=4}
+# Método del codo (WSS) y silhouette media para k de 2 a 8 
+k_valores <- 2:8
+set.seed(2026)
+# Lista de k-means por cada k 
+kmeans_k <- list()
+for (k in 1:8) { # Pongo k=1 como punto de partida para gráfico del codo 
+  kmeans_k[[k]] <- kmeans(datos_esc, centers = k, nstart = 20, iter.max = 50)
+}
+wss <- map_dbl(kmeans_k, "tot.withinss") # WSS para cada k
+sil_km <- map_dbl(kmeans_k[-1], ~ mean(silhouette(.x$cluster[muestra], dist_muestra)[, 3])) # silhouette media para k = 2..8
+
+par(mfrow = c(1, 2))
+plot(c(1, k_valores), wss, type = "b", pch = 19, xlab = "k", ylab = "WSS", main = "Método del codo")
+plot(k_valores, sil_km, type = "b", pch = 19, xlab = "k", ylab = "Silhouette media", main = "Silhouette")
+par(mfrow = c(1, 1))
+```
+
+```{r kmeans-comprobaciones}
+# Comprobación 1: silhouette con más de 8 grupos (k de 9 a 15)
+set.seed(2026)
+sil_mas <- map_dbl(9:15, function(k) {
+  km <- kmeans(datos_esc, centers = k, nstart = 20, iter.max = 50)
+  mean(silhouette(km$cluster[muestra], dist_muestra)[, 3])
+})
+round(sil_mas, 3)
+
+# Comprobación 2: silhouette con k = 2 usando las 10.000 personas en lugar de la muestra
+sil_todas <- mean(silhouette(kmeans_k[[2]]$cluster, dist(datos_esc))[, 3])
+round(sil_todas, 3)
+```
+
+**Interpretación.** La WSS va bajando poco a poco, sin poder identificar ningún codo que señale un número de grupos. La *silhouette* máxima (Rousseeuw, 1987) es de solamente 0,045 y se obtiene con k =2, muy lejos del 0,5 a partir del cual podríamos considerar grupos razonables. Aun así, analicemos la división en dos grupos, que parece la mejor:
+
+```{r kmeans-k2}
+km2 <- kmeans_k[[2]]                                # k-means con k = 2
+km2$size # grupo 1=1.843, grupo 2=8.157
+km2$betweenss / km2$totss                           # proporción de varianza entre grupos
+
+# Validación externa: porcentaje que presenta problema en cada clúster 
+round(100 * prop.table(table(Cluster = km2$cluster, Presenta = datos_raw[[objetivo]]), 1), 1)
+
+# Variables que más diferencian los dos centroides (diferencia en desviaciones típicas)
+dif_centroides <- abs(km2$centers[1, ] - km2$centers[2, ])
+round(head(sort(dif_centroides, decreasing = TRUE), 5), 2)
+```
+
+**Interpretación.** Los dos grupos, de 1.843 y 8.157 personas, explican solo el 2,7 % de la variabilidad y se diferencian en una única variable, `On_Medication`: un grupo son quienes toman medicación y el otro quienes no, y en lo demás son iguales. Por tanto, no hemos conseguido descubrir un perfil nuevo, sino que hemos separado a las personas sencillamente por su medicación. Además, **no se corresponden con la variable objetivo**: presenta un problema el 93,4 % de un grupo y el 91,9 % del otro.
+
+**k-means sobre las componentes principales.** Repitamos k-means pero usando esta vez las componentes del PCA en lugar de las variables originales, por si al reducir la dimensión pudieran aparecer grupos. Probamos con las 2 primeras componentes y con las 33 que conservan el 90 % de la varianza.
+
+```{r kmeans-pca}
+# k-means (k = 2..6) sobre las coordenadas en las primeras componentes principales
+kmeans_pca <- function(n_comp) { # Entrada: num componentes principales. Salida: ajustes y silhouette media para k = 2..6 
+  coords <- pca$x[, 1:n_comp] # 
+  d <- dist(coords[muestra, ])                      # silhouette sobre la misma muestra de 2.000
+  set.seed(2026)
+  ajustes <- map(2:6, ~ kmeans(coords, centers = .x, nstart = 20, iter.max = 50))
+  list(ajustes = ajustes,
+       sil = map_dbl(ajustes, ~ mean(silhouette(.x$cluster[muestra], d)[, 3])))
+}
+km_pc2  <- kmeans_pca(2) # Probamos con 2 componentes
+km_pc90 <- kmeans_pca(n_comp_90) # Probamos con las 33 componentes
+
+tibble(k = 2:6, `Silhouette (2 componentes)` = km_pc2$sil,
+       `Silhouette (componentes del 90 %)` = km_pc90$sil) %>%
+  kable(digits = 3, caption = "Silhouette media de k-means sobre las componentes principales")
+
+# Validación externa con k = 2 sobre las 2 primeras componentes: % que presenta un problema en cada grupo
+round(100 * prop.table(table(Cluster = km_pc2$ajustes[[1]]$cluster,
+                             Presenta = datos_raw[[objetivo]]), 1), 1)
+```
+
+**Interpretación.** Con 33 componentes el resultado es practicamente igual que con las variables originales (*silhouette* máxima de 0,040). Con solo 2 componentes sube a 0,327, pero es engañoso porque las dos primeras componentes recogen unicamente el 6,0 % de la información. Con k = 2 los dos grupos tienen la misma proporción de personas con un problema (aproximadamente 92,0 %). **Reducir la dimensión no hace aparecer grupos**

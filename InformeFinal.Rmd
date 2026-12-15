@@ -119,6 +119,7 @@ En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con u
 **Métodos**
 
 - Fayyad, U., Piatetsky-Shapiro, G. y Smyth, P. (1996). From data mining to knowledge discovery in databases. *AI Magazine*, 17(3), 37–54.
+- Rousseeuw, P. J. (1987). Silhouettes: a graphical aid to the interpretation and validation of cluster analysis. *Journal of Computational and Applied Mathematics*, 20, 53–65.
 
 **Material de la asignatura**
 
