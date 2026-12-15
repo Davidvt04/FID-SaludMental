@@ -10,6 +10,7 @@ library(rpart)
 library(rpart.plot)
 library(factoextra)
 library(arules)
+library(pROC)
 library(knitr)
 
 set.seed(2026)

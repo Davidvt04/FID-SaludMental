@@ -36,6 +36,9 @@ knitr::opts_knit$set(root.dir = normalizePath("."))
 ```{r funciones-datos, code = readLines("R/funciones_datos.R")}
 ```
 
+```{r funciones-modelos, code = readLines("R/funciones_modelos.R")}
+```
+
 # Resumen {.unnumbered}
 
 # Introducción
