@@ -29,4 +29,68 @@ El umbral obtenido es `r fmt(umbral)`. A partir de este valor, una observación 
 
 El valor obtenido es relativamente alto, algo que resulta coherente con la elevada proporción de observaciones de la clase positiva. Con este ajuste buscamos mejorar la identificación de la clase minoritaria sin reducir excesivamente la sensibilidad.
 
+### Evaluación final en el conjunto de test
+
+Una vez seleccionado el modelo y ajustado su umbral, evaluamos su rendimiento sobre el conjunto de test.
+
+Para poder comparar los resultados, incluimos el modelo de referencia ZeroR, los cuatro clasificadores entrenados anteriormente y el modelo final, tanto con el umbral de 0,5 como con el obtenido mediante el índice de Youden.
+
+```{r evaluacion-test}
+# Probabilidades de pertenecer a la clase positiva en el conjunto de test
+prob_test <- list(
+  `Regresión logística` = predict(mod_glm,   testX, type = "prob")$Si,
+  `Árbol de decisión`   = predict(mod_arbol, testX, type = "prob")$Si,
+  KNN                   = predict(mod_knn,   testX, type = "prob")$Si,
+  `Random forest`       = predict(mod_rf,    testX, type = "prob")$Si,
+  `Modelo final`        = predict(mod_final, testX[, cols_final], type = "prob")$Si)
+
+tabla_test <- bind_rows(
+  tibble(Modelo = "ZeroR", Umbral = NA, AUC = 0.5, Accuracy = cm_zeror$overall[["Accuracy"]],
+         Kappa = 0, Sensibilidad = 1, Especificidad = 0, `Balanced acc.` = 0.5),
+  imap_dfr(prob_test[1:4], ~ evaluar_test(.x, .y)),
+  evaluar_test(prob_test$`Modelo final`, "Modelo final (umbral 0,5)"),
+  evaluar_test(prob_test$`Modelo final`, "Modelo final (umbral de Youden)", umbral))
+kable(tabla_test, digits = 3, caption = "Resultados en el conjunto de test")
+write.csv(tabla_test, "resultados/tabla_test.csv", row.names = FALSE)
+
+# Matriz de confusión del modelo final con el umbral seleccionado
+pred_final <- factor(ifelse(prob_test$`Modelo final` >= umbral, "Si", "No"), levels = c("Si", "No"))
+cm_final <- confusionMatrix(pred_final, ytest, positive = "Si")
+cm_final$table
+```
+
+Además de comparar las métricas de la tabla anterior, representamos las curvas ROC de los modelos para visualizar sus diferencias en la capacidad de distinguir entre ambas clases.
+
+```{r roc-test, fig.height=5}
+# Curvas ROC de los modelos en el conjunto de test
+rocs_test <- map(prob_test, ~ roc(ytest, .x, levels = c("No", "Si"), direction = "<", quiet = TRUE))
+ggroc(rocs_test, legacy.axes = TRUE, linewidth = 0.8) +
+  geom_abline(linetype = "dashed", colour = "grey50") +
+  labs(title = "Curvas ROC en el conjunto de test", x = "1 - Especificidad", y = "Sensibilidad",
+       colour = "Modelo") +
+  theme_minimal()
+```
+
+```{r cifras-test, include=FALSE}
+fila_final <- tabla_test %>% filter(Modelo == "Modelo final (umbral de Youden)")
+auc_final <- fila_final$AUC
+```
+
+**Interpretación de los resultados**
+
+El modelo final obtiene un AUC de `r fmt(auc_final)` en el conjunto de test, un valor bastante próximo al obtenido durante la validación cruzada. Esta similitud indica que no observamos diferencias importantes entre ambas evaluaciones, aunque la capacidad de discriminación del modelo sigue siendo limitada.
+
+Al aplicar el umbral de Youden, conseguimos identificar correctamente al `r pct(fila_final$Especificidad)` de las personas de la clase `No`, frente al 0 % que obteníamos con ZeroR. Por otro lado, la sensibilidad es del `r pct(fila_final$Sensibilidad)`, y la *balanced accuracy* alcanza un valor de `r fmt(fila_final[["Balanced acc."]])`.
+
+La *accuracy* del modelo final es del `r pct(fila_final$Accuracy)`, inferior a la de ZeroR. Sin embargo, esto no implica necesariamente que el modelo sea peor. Al dejar de clasificar prácticamente todas las observaciones como `Si`, conseguimos reconocer también parte de la clase minoritaria.
+
+Si comparamos el AUC de los distintos clasificadores, el modelo final supera al árbol de decisión, al KNN y al *random forest*. Respecto a la regresión logística con todas las variables, los resultados son prácticamente iguales: `r fmt(tabla_test$AUC[tabla_test$Modelo == "Regresión logística"], 4)` frente a `r fmt(auc_final, 4)`.
+
+Por tanto, la selección de variables no supone una mejora relevante del AUC en test, pero permite obtener un modelo más sencillo y fácil de interpretar, manteniendo un rendimiento similar.
+
+El coeficiente Kappa del modelo final es de `r fmt(fila_final$Kappa, 2)`. Este valor refleja que el acuerdo entre las predicciones y las clases observadas, una vez descontado el acuerdo esperado por azar, sigue siendo bajo.
+
+Por último, el árbol de decisión entrenado con CARET obtiene un AUC de 0,5 en test. Con el parámetro de complejidad seleccionado y el desbalanceo existente, el árbol no consigue establecer divisiones que permitan distinguir adecuadamente las dos clases.
+
+En conjunto, el ajuste del umbral mejora el equilibrio entre sensibilidad y especificidad, pero no elimina las limitaciones predictivas del modelo.
 
