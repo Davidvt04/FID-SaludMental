@@ -1,0 +1,83 @@
+
+## Discusión de resultados
+
+### Resumen de resultados
+
+Antes de responder a las preguntas planteadas al inicio del proyecto, recogemos los principales resultados obtenidos durante las distintas fases del análisis. La siguiente tabla permite comparar el rendimiento de los modelos supervisados y resumir los resultados del análisis no supervisado.
+
+```{r tabla-resumen}
+# Resumen de los principales resultados en validación cruzada y test
+tabla_resumen <- tibble(
+  Etapa = c("Línea base", "Mejor clasificador (CV)", "Mejor modelo complejo (CV)",
+            "Desbalanceo: mejor balanced acc. (CV)", "Modelo final (CV)",
+            "Modelo final (test)", "Mejor silhouette no supervisada", "Reglas de asociación"),
+  Resultado = c(
+    paste0("ZeroR: accuracy ", pct(cm_zeror$overall[["Accuracy"]]), ", balanced acc. 0,50, AUC 0,50"),
+    paste0("Regresión logística: AUC ", fmt(tabla_cv_base$AUC[1])),
+    paste0("Random forest: AUC ", fmt(tabla_cv_base$AUC[4])),
+    paste0(tabla_desbalanceo$Modelo[which.max(tabla_desbalanceo[["Balanced acc."]])], ": ",
+           fmt(max(tabla_desbalanceo[["Balanced acc."]]))),
+    paste0("Logística con ", length(cols_final), " columnas (consenso): AUC ",
+           fmt(tabla_seleccion$AUC[tabla_seleccion$Modelo == "Consenso (≥ 2 métodos)"])),
+    paste0("AUC ", fmt(auc_final), "; sensibilidad ", pct(fila_final$Sensibilidad),
+           "; especificidad ", pct(fila_final$Especificidad), "; balanced acc. ",
+           fmt(fila_final[["Balanced acc."]])),
+    paste0("k-means ", fmt(max(sil_km)), " (estructura débil < 0,25)"),
+    paste0("Mejor regla hacia «sin problema»: lift ", fmt(mejor_no$lift, 2), "; mejor regla hacia «con problema»: confianza ",
+           pct(mejor_si$confidence), " pero lift ", fmt(mejor_si$lift, 2))))
+kable(tabla_resumen, caption = "Resumen de los principales resultados")
+write.csv(tabla_resumen, "resultados/tabla_resumen.csv", row.names = FALSE)
+```
+
+Para visualizar mejor las diferencias entre los clasificadores, representamos el AUC obtenido por cada modelo en el conjunto de test.
+
+```{r figura-resumen, fig.height=4}
+# Comparación del AUC de los modelos en el conjunto de test
+auc_modelos <- tabla_test %>% filter(Modelo != "ZeroR", Modelo != "Modelo final (umbral 0,5)") %>%
+  mutate(Modelo = sub(" \\(umbral de Youden\\)", "", Modelo))
+ggplot(auc_modelos, aes(x = AUC, y = reorder(Modelo, AUC))) +
+  geom_col(fill = "#2c7fb8", width = .6) +
+  geom_vline(xintercept = 0.5, linetype = "dashed", colour = "grey40") +
+  geom_text(aes(label = fmt(AUC)), hjust = -0.15, size = 3.5) +
+  coord_cartesian(xlim = c(0.4, 0.72)) +
+  labs(title = "AUC en el conjunto de test de cada modelo",
+       subtitle = "Línea discontinua: azar (ZeroR, AUC = 0,5)", x = "AUC", y = NULL) +
+  theme_minimal()
+```
+
+Como podemos observar, ninguno de los modelos alcanza un AUC de 0,7. Además, la regresión logística con todas las variables y el modelo final obtienen resultados prácticamente iguales.
+
+Esto sugiere que las limitaciones del rendimiento están relacionadas principalmente con la información disponible en el conjunto de datos, ya que el uso de algoritmos más complejos no ha supuesto una mejora.
+
+### Respuesta a las preguntas de fondo
+
+**F1. ¿Qué tipo de factores se asocia más con presentar un problema?**
+
+Los resultados indican que los bloques de síntomas emocionales y riesgo clínico son los que más información aportan al modelo. Al eliminar estos bloques, el AUC disminuye `r fmt(perdida[["Sintomas"]])` y `r fmt(perdida[["Riesgo_clinico"]])`, respectivamente. A continuación, destacan los bloques relacionados con el entorno social y la situación laboral.
+
+Por el contrario, las variables sociodemográficas presentan una capacidad predictiva muy reducida. Al utilizar únicamente este bloque, obtenemos un AUC de `r fmt(solo_bloque[["Sociodemograficos"]])`.
+
+Estos resultados son coherentes con la descripción de la fuente de datos, que indica que la variable objetivo se generó a partir de los síntomas, el estrés, los antecedentes y los factores sociales.
+
+El análisis de reglas de asociación también muestra resultados similares, ya que las combinaciones más relacionadas con la ausencia de problemas de salud mental incluyen variables pertenecientes a estos bloques.
+
+**F2. ¿Influyen los hábitos de vida modificables?**
+
+En nuestro conjunto de datos no hemos encontrado una relación predictiva relevante entre los hábitos de vida y la presencia de problemas de salud mental. Al utilizar únicamente las variables de este bloque, obtenemos un AUC de `r fmt(solo_bloque[["Estilo_de_vida"]])`, cercano al azar.
+
+La única variable de este bloque que presenta una asociación estadísticamente significativa es el estrés económico, aunque se trata más de una circunstancia personal que de un hábito de vida.
+
+Una posible explicación de estos resultados es que, según la descripción de la fuente, los hábitos de vida no se utilizaron directamente para generar la variable objetivo.
+
+Por tanto, no podemos concluir que los hábitos de vida carezcan de importancia en la salud mental. Los resultados se limitan al conjunto de datos analizado y deben interpretarse teniendo en cuenta su naturaleza sintética.
+
+**F3. ¿Sirve el modelo para priorizar?**
+
+Aunque el rendimiento predictivo del modelo es limitado, el análisis por deciles muestra que permite ordenar las observaciones en grupos con diferentes proporciones de personas de cada clase.
+
+En el 10 % con menor riesgo estimado, el `r fmt(tabla_deciles$Pct_No[1], 1)` % de las personas no presenta un problema, frente al `r fmt(tabla_deciles$Pct_No[10], 1)` % del grupo con mayor riesgo estimado.
+
+Sin embargo, el coeficiente Kappa de `r fmt(fila_final$Kappa, 2)` refleja que el acuerdo entre las predicciones y las clases observadas sigue siendo bajo.
+
+Por ello, consideramos que el modelo presenta cierta capacidad para diferenciar grupos, pero sus resultados no son suficientes para tomar decisiones individuales ni para plantear directamente una aplicación clínica.
+
