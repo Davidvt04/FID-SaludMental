@@ -195,3 +195,99 @@ round(100 * prop.table(table(Ward = grupos_ward, Presenta = datos_raw[[objetivo]
 **Interpretación.** Ocurre lo mismo que con k-means: el grupo pequeño se forma por una única variable, `Self_Harm_Thoughts`. De sus 146 personas, 145 declaran pensamientos de autolesión, mientras que en el otro grupo solo los declaran 7 de 1.854; en las demás variables casi no hay diferencias. Además, Ward y k-means no encuentran los mismos grupos: los dos grupos de Ward se reparten de forma parecida entre los de k-means (el 81,6 % y el 86,3 % cae en el más grande). Sin embargo, la correlación cofenética obtenida con el método de Ward confirma que la estructura jerárquica conserva adecuadamente las distancias originales, lo que respalda la existencia de una separación natural entre ambos perfiles. Tampoco **se corresponden con la variable objetivo**, porque presenta un problema el 92,5 % de un grupo y el 91,8 % del otro.
 
 **Conclusión del clustering.** No hay perfiles naturales de personas en estos datos. Cada método corta por un sitio distinto, k-means por la medicación y Ward por los pensamientos de autolesión, y ninguno de los grupos está relacionado con presentar un problema. Es coherente con lo que vimos en la exploración y en el PCA: las variables no están relacionadas entre sí, así que no pueden formar perfiles.
+
+#### Reglas de asociación
+
+Las reglas de asociación se vieron en la teoría de la asignatura, pero no vimos como implementarlas de forma práctica en R, así que como punto de **extensión no visto en clase** vamos a programarlas con el algoritmo *apriori* (Agrawal y Srikant, 1994) del paquete `arules` (Hahsler et al., 2005), para buscar combinaciones de valores que aparecen juntas. Cada regla tiene la forma `{A, B} => {C}` y se mide con tres valores:
+
+- **Soporte:** proporción de personas que cumplen toda la regla.
+- **Confianza:** de las personas que cumplen `{A, B}`, qué proporción cumple también `{C}`
+- **Lift:** confianza dividida entre la frecuencia de `{C}`. Un *lift* de 1 significa que `{A, B}` no cambia nada; un *lift* de 2, que duplica la probabilidad de `{C}`.
+
+Apriori trabaja con categorías, así que primero dividimos algunas escalas de 0 a 10 en tres niveles: bajo (0–3), medio (4–6) y alto (7–10). Añadimos también algunos hábitos, para ver si aparecen en las reglas.
+
+```{r reglas-datos}
+# Escalas de 0 a 10 divididas en tres niveles 
+escalas_reglas <- c("Work_Stress_Level", "Financial_Stress", "Feeling_Sad_Down", "Anxious_Nervous",
+                    "Mood_Swings", "Loneliness", "Social_Support", "Sleep_Trouble") # Variables a convertir en categóricas
+datos_reglas <- datos_raw[, escalas_reglas]
+for (v in escalas_reglas) { # Creamos tres niveles: bajo (0–3), medio (4–6) y alto (7–10)
+  datos_reglas[[v]] <- cut(datos_reglas[[v]], breaks = c(-Inf, 3, 6, Inf),
+                           labels = c("bajo", "medio", "alto"))
+}
+
+# Algunos hábitos y los antecedentes familiares
+datos_reglas$Sleep_Hours_Night <- cut(datos_raw$Sleep_Hours_Night, breaks = c(-Inf, 6, 8, Inf),
+                                      labels = c("poco", "normal", "mucho"))
+datos_reglas$Exercise_Per_Week <- factor(datos_raw$Exercise_Per_Week)
+datos_reglas$Diet_Quality      <- factor(datos_raw$Diet_Quality)
+datos_reglas$Family_History_Mental_Illness <- factor(datos_raw$Family_History_Mental_Illness,
+                                                     levels = 0:1, labels = c("no", "si"))
+
+# Variable objetivo
+datos_reglas$Problema <- factor(datos_raw[[objetivo]], levels = 0:1, labels = c("No", "Si"))
+
+# Formato de transacciones que necesita apriori 
+transacciones <- as(datos_reglas, "transactions")
+transacciones
+```
+
+Primero buscamos reglas que lleven a **no tener problema** (la clase minoritaria, un 7,8 % del total). Pedimos un soporte de 0,005.
+
+```{r reglas-no}
+reglas_no <- apriori(transacciones,
+                     parameter = list(supp = 0.005, conf = 0.1, minlen = 2, maxlen = 4),
+                     appearance = list(rhs = "Problema=No", default = "lhs"),
+                     control = list(verbose = FALSE))
+length(reglas_no)
+mejor_no <- quality(head(sort(reglas_no, by = "lift"), 1))   # medidas de la mejor regla
+
+# Las 5 reglas con más lift
+inspect(head(sort(reglas_no, by = "lift"), 5))
+
+# Variables que aparecen en las 20 reglas con más lift
+mejores <- head(sort(reglas_no, by = "lift"), 20)
+variables_mejores <- sub("=.*", "", unlist(LIST(lhs(mejores))))
+sort(table(variables_mejores), decreasing = TRUE)
+```
+
+Ahora, buscamos reglas que lleven a **tener un problema**, con una confianza mínima de al menos el 90 %:
+
+```{r reglas-si}
+reglas_si <- apriori(transacciones,
+                     parameter = list(supp = 0.02, conf = 0.9, minlen = 2, maxlen = 4),
+                     appearance = list(rhs = "Problema=Si", default = "lhs"),
+                     control = list(verbose = FALSE))
+mejor_si <- quality(head(sort(reglas_si, by = "confidence"), 1))
+inspect(head(sort(reglas_si, by = "confidence"), 3))
+```
+
+Por último, reglas solo entre predictoras (sin la objetivo), para ver si hay variables que «vayan juntas»:
+
+```{r reglas-predictoras}
+transacciones_pred <- as(datos_reglas[, names(datos_reglas) != "Problema"], "transactions")
+reglas_pred <- apriori(transacciones_pred,
+                       parameter = list(supp = 0.05, conf = 0.3, minlen = 2, maxlen = 2),
+                       control = list(verbose = FALSE))
+inspect(head(sort(reglas_pred, by = "lift"), 3))
+```
+
+**Interpretación.** Encontramos 331 reglas hacia «sin problema». Las tres con mayor *lift* son:
+
+- `{Feeling_Sad_Down=bajo, Anxious_Nervous=bajo, Mood_Swings=bajo} => {Problema=No}`: confianza del 16,4 % y *lift* de 2,09.
+- `{Feeling_Sad_Down=bajo, Anxious_Nervous=bajo, Loneliness=bajo} => {Problema=No}`: confianza del 16,3 % y *lift* de 2,08.
+- `{Work_Stress_Level=bajo, Financial_Stress=bajo, Social_Support=alto} => {Problema=No}`: confianza del 15,9 % y *lift* de 2,03.
+
+La primera dice que, entre las personas con niveles bajos de tristeza, ansiedad y cambios de humor, el 16,4 % no presenta un problema, frente al 7,8 % del total: la probabilidad se multiplica por 2,1. Las 20 mejores reglas están formadas sobre todo por niveles **bajos** de ansiedad, tristeza, estrés y soledad y **altos** de apoyo social, mientras que las horas de sueño, el ejercicio y la dieta no aparecen en ninguna. Aun así, en esa primera regla el 83,6 % de las personas sí presenta un problema, así que describe una tendencia, pero no sirve para predecir.
+
+Las reglas hacia «con problema» pueden engañar. La de mayor confianza es:
+
+- `{Work_Stress_Level=alto, Mood_Swings=medio, Family_History_Mental_Illness=si} => {Problema=Si}`: confianza del 98,4 % y *lift* de 1,07.
+
+La confianza parece muy alta, pero el *lift* es casi 1, porque el 92,2 % de las personas ya presenta un problema.
+
+Entre las predictoras, la regla con mayor *lift* es:
+
+- `{Exercise_Per_Week=3-4 times} => {Financial_Stress=medio}`: confianza del 32,3 % y *lift* de 1,07.
+
+Es decir, ninguna pareja de valores aparece junta mucho más de lo esperable. Coincide con lo que vimos en el PCA y en el clustering.
