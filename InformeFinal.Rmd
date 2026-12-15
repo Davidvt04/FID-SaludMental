@@ -179,7 +179,7 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 
 **Error 5: una alucinación sobre variables que no existen.** Al preguntarle qué comprobaciones de calidad faltaban (prompt 8), la IA propuso buscar pesos y tensiones arteriales imposibles y comprobar que «el IMC cuadre con peso y altura». Nuestra encuesta no tiene peso, altura, IMC ni tensión arterial.
 
-- **Cómo lo detectamos:** la IA había respondido sin ver los datos, suponiendo que una encuesta de salud tendría esas variables.
+- **Cómo lo detectamos:** al revisar, comprobamos que la IA había respondido sin ver los datos, suponiendo que una encuesta de salud tendría esas variables.
 
 - **Cómo lo corregimos:** descartamos esas propuestas y las sustituimos por comprobaciones basadas solo en columnas del fichero.
 
