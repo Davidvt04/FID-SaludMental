@@ -8,6 +8,7 @@ library(cluster)
 library(glmnet)
 library(rpart)
 library(rpart.plot)
+library(factoextra)
 library(knitr)
 
 set.seed(2026)

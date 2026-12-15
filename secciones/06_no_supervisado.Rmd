@@ -1,0 +1,63 @@
+### Análisis no supervisado
+
+Para esta sección afrontamos un objetivo diferente: buscar **grupos de personas con perfiles parecidos sin usar la variable objetivo**, y comprobar después (validación externa) si esos grupos se corresponden con ella.
+
+```{r datos-no-supervisado}
+set.seed(2026)
+vars_ns <- c(numericas, binarias) 
+datos_esc <- scale(datos_raw[, vars_ns])          # media 0 y desviación 1
+
+# Muestra de 2.000 personas para los métodos que necesitan la matriz de distancias completa 
+muestra <- sample(nrow(datos_esc), 2000)
+dist_muestra <- dist(datos_esc[muestra, ]) 
+```
+
+#### Reducción de la dimensionalidad: PCA
+
+```{r pca, fig.height=4}
+pca <- prcomp(datos_raw[, vars_ns], center = TRUE, scale. = TRUE)
+var_exp  <- pca$sdev^2 / sum(pca$sdev^2)        # proporción de varianza de cada componente
+var_acum <- cumsum(var_exp)
+round(head(var_exp, 6), 4) # proporción de varianza explicada por las 6 primeras componentes
+
+# Gráfico de sedimentación con la varianza acumulada
+tibble(Componente = seq_along(var_acum), Individual = var_exp, Acumulada = var_acum) %>%
+  ggplot(aes(Componente)) +
+  geom_col(aes(y = Individual), fill = "#2c7fb8") +
+  geom_line(aes(y = Acumulada), colour = "#d95f02") + geom_point(aes(y = Acumulada), colour = "#d95f02") +
+  geom_hline(yintercept = 0.9, linetype = "dashed") +
+  labs(title = "PCA: varianza explicada por componente (barras) y acumulada (línea)",
+       y = "Proporción de varianza") +
+  theme_minimal()
+
+n_comp_90 <- which(var_acum >= 0.9)[1]       # componentes necesarias para el 90 %
+n_comp_90
+```
+
+```{r pca-individuos, fig.height=4.5}
+# Proyección de las personas sobre las dos primeras componentes, coloreadas por la objetivo
+as_tibble(pca$x[muestra, 1:2]) %>%
+  mutate(Clase = factor(datos_raw[[objetivo]][muestra], labels = c("No presenta", "Presenta"))) %>%
+  ggplot(aes(PC1, PC2, colour = Clase)) +
+  geom_point(alpha = .5, size = 1) +
+  scale_colour_manual(values = c("#d95f02", "#1b9e77")) +
+  labs(title = "Personas proyectadas sobre las dos primeras componentes (2.000 personas)") +
+  theme_minimal()
+
+# Variables con más peso en la primera componente
+round(head(sort(abs(pca$rotation[, 1]), decreasing = TRUE), 5), 3)
+```
+
+**Interpretación.** La primera componente explica solo el 3,0 % de la varianza. Si las 37 variables no tuvieran ninguna relación entre sí, cada componente explicaría un 2,7 %, así que casi no hay diferencia. Además, necesitamos 33 componentes para conservar el 90 % de la varianza. Por tanto, **el PCA no nos sirve para reducir la dimensionalidad**: cada variable aporta información distinta. En el gráfico de las dos primeras componentes tampoco se separan las dos clases, que aparecen mezcladas en una única nube de puntos.
+ 
+El **biplot** nos muestra las personas y las variables sobre el plano de las dos primeras componentes. Para que sea más entendible mostramos solo las 10 variables que más contribuyen a ese plano.
+
+```{r pca-biplot, fig.height=5.5}
+# Biplot con factoextra: puntos = personas (muestra de 2.000), flechas = variables 
+fviz_pca_biplot(pca, geom.ind = "point", select.ind = list(name = as.character(muestra)),
+                select.var = list(contrib = 10), col.ind = "grey60", alpha.ind = .4,
+                col.var = "#d95f02", repel = TRUE,
+                title = "Biplot del PCA: 2.000 personas y las 10 variables más contribuyentes")
+```
+
+Las flechas apuntan en direcciones muy distintas y tienen longitudes parecidas, por lo que concluimos que ninguna variable domina las componentes y no hay grupos de variables que «viajen juntas», por lo que no hay redundancia. 
