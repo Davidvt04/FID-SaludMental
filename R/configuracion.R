@@ -9,6 +9,7 @@ library(glmnet)
 library(rpart)
 library(rpart.plot)
 library(factoextra)
+library(arules)
 library(knitr)
 
 set.seed(2026)
