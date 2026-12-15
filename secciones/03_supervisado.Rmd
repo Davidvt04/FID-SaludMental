@@ -53,3 +53,86 @@ ZeroR obtiene una *accuracy* del `r pct(cm_zeror$overall["Accuracy"])`. Aunque i
 Además, tanto su *balanced accuracy* como su AUC son de 0,5. Estos resultados muestran por qué no debemos utilizar únicamente la *accuracy* cuando trabajamos con clases desbalanceadas.
 
 Utilizaremos este modelo como punto de partida para comprobar si los demás clasificadores consiguen distinguir mejor entre las dos clases.
+
+### Comparación de cuatro clasificadores
+
+> **Fase KDD: minería de datos supervisada. Responde a P4.**
+
+Para el análisis supervisado hemos seleccionado cuatro algoritmos de clasificación:
+
+-   **Regresión logística:** permite estimar la probabilidad de pertenecer a una clase e interpretar la relación entre las variables predictoras y la variable objetivo.
+-   **Árbol de decisión:** realiza la clasificación mediante reglas. Ajustamos el parámetro `cp`, que controla la complejidad del árbol.
+-   **KNN:** clasifica cada observación teniendo en cuenta sus vecinos más cercanos. Probamos distintos valores de `k` para seleccionar el número de vecinos.
+-   **Random forest:** combina las predicciones de varios árboles de decisión. Ajustamos el parámetro `mtry`, que determina el número de variables candidatas en cada división.
+
+Con esta selección queremos comprobar si utilizar modelos más complejos supone una mejora respecto a un modelo más sencillo, como la regresión logística.
+
+```{r modelos-base}
+# Regresión logística: sin hiperparámetros
+mod_glm <- con_cache("glm", {
+  set.seed(2026)
+  train(trainX, ytrain, method = "glm", family = "binomial", metric = "ROC", trControl = control_cv())
+})
+
+# Árbol de decisión: se prueban 10 valores del parámetro de complejidad cp
+mod_arbol <- con_cache("arbol", {
+  set.seed(2026)
+  train(trainX, ytrain, method = "rpart", metric = "ROC", trControl = control_cv(), tuneLength = 10)
+})
+
+# KNN: número de vecinos k (valores altos suavizan la frontera; útil con clases desbalanceadas)
+mod_knn <- con_cache("knn", {
+  set.seed(2026)
+  train(trainX, ytrain, method = "knn", metric = "ROC", trControl = control_cv(),
+        tuneGrid = data.frame(k = c(5, 25, 51, 101, 201)))
+})
+
+# Random forest: nº de variables candidatas en cada división (mtry), 200 árboles
+mod_rf <- con_cache("rf", {
+  set.seed(2026)
+  train(trainX, ytrain, method = "rf", metric = "ROC", trControl = control_cv(),
+        tuneGrid = data.frame(mtry = c(3, 8, 15)), ntree = 200)
+})
+
+# Hiperparámetros elegidos por validación cruzada
+list(arbol = mod_arbol$bestTune, knn = mod_knn$bestTune, rf = mod_rf$bestTune)
+```
+
+Una vez entrenados los modelos, recogemos sus métricas en una tabla y representamos gráficamente los valores del AUC obtenidos en las cinco particiones. También realizamos un contraste estadístico para estudiar si las diferencias entre los modelos son significativas.
+
+```{r comparacion-modelos, fig.height=4}
+# Métricas de validación cruzada (umbral por defecto 0,5)
+tabla_cv_base <- bind_rows(metricas_cv(mod_glm, "Regresión logística"),
+                           metricas_cv(mod_arbol, "Árbol de decisión"),
+                           metricas_cv(mod_knn, "KNN"),
+                           metricas_cv(mod_rf, "Random forest"))
+kable(tabla_cv_base, digits = 3, caption = "Validación cruzada (5 particiones) de los cuatro clasificadores")
+
+# Distribución del AUC en las 5 particiones
+comparacion <- resamples(list(Logistica = mod_glm, Arbol = mod_arbol, KNN = mod_knn, RF = mod_rf))
+bwplot(comparacion, metric = "ROC", main = "AUC en las 5 particiones de validación cruzada")
+
+# Contraste emparejado de las diferencias de AUC (t-test sobre las mismas particiones,
+# con corrección de Bonferroni): ¿son significativas las diferencias entre modelos?
+summary(diff(comparacion, metric = "ROC"))
+```
+
+```{r p-valores-cv, include=FALSE}
+# p-valores (Bonferroni) de la logística frente a cada modelo: diagonal inferior, columna 1
+p_cv <- summary(diff(comparacion, metric = "ROC"))$table$ROC[-1, 1]
+p_cv <- setNames(as.numeric(p_cv), c("Arbol", "KNN", "RF"))
+```
+
+**Interpretación de los resultados**
+
+La regresión logística obtiene el mayor AUC, con un valor de `r fmt(tabla_cv_base$AUC[1])`, seguida del KNN (`r fmt(tabla_cv_base$AUC[3])`) y del *random forest* (`r fmt(tabla_cv_base$AUC[4])`). El árbol de decisión, por su parte, obtiene un AUC de `r fmt(tabla_cv_base$AUC[2])`, lo que indica que su capacidad para distinguir entre las clases es cercana al azar.
+
+El contraste estadístico muestra diferencias significativas entre la regresión logística y el árbol de decisión (p = `r fmt(p_cv[["Arbol"]])`), así como entre la regresión logística y el KNN (p = `r fmt(p_cv[["KNN"]])`).
+
+En el caso del *random forest*, aunque la diferencia en el AUC es de aproximadamente 0,07, esta no resulta estadísticamente significativa (p = `r fmt(p_cv[["RF"]])`). Este resultado debe interpretarse con cautela, ya que disponemos de solo cinco particiones y utilizamos la corrección de Bonferroni para las comparaciones múltiples.
+
+Resulta interesante que la regresión logística, a pesar de ser el modelo más sencillo de los cuatro, consiga los mejores resultados. Esto sugiere que las relaciones entre las variables podrían recogerse suficientemente bien mediante un modelo lineal en la escala logit, sin necesidad de utilizar modelos más complejos.
+
+Sin embargo, con el umbral de clasificación por defecto de 0,5, los modelos siguen clasificando a casi todas las personas como `Si`. Aunque la regresión logística consigue distinguir mejor entre las clases que ZeroR, su especificidad continúa siendo muy baja.
+
+Por este motivo, vamos a estudiar si el tratamiento del desbalanceo permite mejorar la clasificación de las personas de la clase minoritaria.
