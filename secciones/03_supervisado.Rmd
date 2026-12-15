@@ -133,7 +133,7 @@ En el caso del *random forest*, aunque la diferencia en el AUC es de aproximadam
 
 Resulta interesante que la regresión logística, a pesar de ser el modelo más sencillo de los cuatro, consiga los mejores resultados. Esto sugiere que las relaciones entre las variables podrían recogerse suficientemente bien mediante un modelo lineal en la escala logit, sin necesidad de utilizar modelos más complejos.
 
-Sin embargo, con el umbral de clasificación por defecto de 0,5, los modelos siguen clasificando a casi todas las personas como `Si`. Aunque la regresión logística consigue distinguir mejor entre las clases que ZeroR, su especificidad continúa siendo muy baja.
+Sin embargo, con el umbral de clasificación por defecto de 0,5, los modelos siguen clasificando a todas o casi todas las personas como `Si`. Aunque la regresión logística consigue distinguir mejor entre las clases que ZeroR, su especificidad sigue siendo 0: con ese umbral no identifica a ninguna persona de la clase `No`.
 
 Por este motivo, vamos a estudiar si el tratamiento del desbalanceo permite mejorar la clasificación de las personas de la clase minoritaria.
 

@@ -1,5 +1,5 @@
 ---
-title: "Salud mental y estilo de vida: análisis de la Global Mental Health & Lifestyle Survey"
+title: "Los síntomas, el estrés y los antecedentes se asocian con los problemas de salud mental, aunque su capacidad para predecirlos es limitada"
 subtitle: "Fundamentos de Ingeniería de Datos · Global Mental Health & Lifestyle Survey"
 author: "Grupo 1: Elena de los Santos Barrera, David Valencia Toscano y Beatriz Vela Moscoso"
 date: "`r format(Sys.Date(), '%d/%m/%Y')`"
@@ -30,13 +30,14 @@ options(width = 110, scipen = 999, dplyr.summarise.inform = FALSE)
 knitr::opts_knit$set(root.dir = normalizePath("."))
 ```
 
-```{r librerias, code = readLines("R/configuracion.R")}
-```
-
-```{r funciones-datos, code = readLines("R/funciones_datos.R")}
+```{css, echo=FALSE}
+/* Título algo más pequeño para que ocupe dos líneas */
+h1.title { font-size: 25px; }
 ```
 
 # Resumen {.unnumbered}
+
+Los problemas de salud mental afectan a millones de personas, y conocer qué factores se relacionan con ellos ayudaría a detectarlos antes. En este trabajo analizamos una encuesta simulada de 10.000 personas, con 50 características sobre su situación personal, trabajo, hábitos, síntomas, antecedentes y entorno social. Queríamos saber qué factores se asocian más con presentar un problema, si es posible predecirlo y si existen grupos de personas con perfiles parecidos. Para ello exploramos los datos, comparamos varios métodos de predicción, los evaluamos con personas que no se habían usado para construirlos y buscamos grupos y combinaciones frecuentes de características. Los factores más relacionados son los síntomas emocionales, el estrés laboral, los antecedentes familiares y los traumas, mientras que el apoyo social se asocia con menos problemas. En cambio, el sueño, el ejercicio o el uso de pantallas apenas aportan información en estos datos. El método más sencillo fue también el mejor, y bastó con 20 de las 50 características, pero su capacidad es limitada: reconoce al 65 % de las personas con un problema y al 57 % de las que no lo tienen. Tampoco encontramos grupos de personas claramente diferenciados. Además, como el 92 % de la muestra presenta un problema, decir siempre que sí acertaría 92 de cada 100 veces sin haber aprendido nada, por lo que un porcentaje de aciertos alto puede resultar engañoso. Concluimos que el modelo ayuda a entender qué factores importan en estos datos, pero no sirve para tomar decisiones sobre personas concretas. Al ser datos simulados, los resultados no pueden trasladarse directamente a la población real.
 
 # Introducción
 
@@ -79,6 +80,15 @@ En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con u
 
 # Pipeline software de análisis
 
+```{r librerias, code = readLines("R/configuracion.R")}
+```
+
+```{r funciones-datos, code = readLines("R/funciones_datos.R")}
+```
+
+```{r funciones-modelos, code = readLines("R/funciones_modelos.R")}
+```
+
 ```{r child = "secciones/01_datos_eda.Rmd"}
 ```
 
@@ -101,6 +111,18 @@ En el pipeline seguiremos las fases del proceso KDD (Fayyad et al., 1996), con u
 ```
 
 # Conclusiones
+
+El objetivo era predecir si una persona presenta un problema de salud mental a partir de sus características e identificar qué factores influyen. Lo hemos conseguido solo en parte: **identificamos factores asociados de forma coherente, pero la predicción es limitada**.
+
+- **Qué factores se asocian más (F1).** Destacan los síntomas emocionales y el riesgo clínico (antecedentes familiares, traumas y pensamientos suicidas o de autolesión), seguidos del entorno social y laboral. La variable con mayor peso es el estrés laboral, y el apoyo social se asocia con menos problemas. Estos factores coinciden con los que, según la fuente, se usaron para generar los datos, así que el análisis ha sido capaz de recuperarlos.
+- **Hábitos de vida (F2).** El sueño, el ejercicio o las pantallas apenas ayudan a predecir. Esto describe cómo se simularon los datos y no demuestra que los hábitos carezcan de importancia en la realidad.
+- **Utilidad para priorizar (F3).** En el 10 % de personas con menor riesgo estimado, el 21,0 % no presenta un problema, frente al 4,5 % en el grupo de mayor riesgo. El modelo ordena a las personas mejor que el azar, pero no lo suficiente para decidir sobre casos individuales.
+
+En cuanto al método, la regresión logística supera a modelos más complejos, y con 20 de las 50 variables mantiene el mismo rendimiento en test (AUC de 0,649). Con el umbral ajustado, reconoce al 64,9 % de las personas con un problema y al 57,1 % de las que no lo tienen. Las técnicas no supervisadas no revelan perfiles diferenciados, algo coherente con la escasa correlación entre las variables.
+
+La principal lección es que **una *accuracy* alta no implica un buen modelo**. Predecir siempre «con problema» ya acierta el 92,2 % de las veces, prácticamente lo mismo que el 92,15 % del notebook de Kaggle, sin reconocer a ninguna persona sin problema. Por eso, con clases tan desbalanceadas, conviene fijarse en el AUC, la sensibilidad y la especificidad.
+
+El siguiente paso sería repetir el análisis con datos reales y una medida clínica validada, para comprobar si estas conclusiones se mantienen fuera de una simulación.
 
 # IA utilizada
 
@@ -162,8 +184,12 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 
 - Agrawal, R. y Srikant, R. (1994). Fast algorithms for mining association rules. *Proceedings of the 20th International Conference on Very Large Data Bases (VLDB)*, 487–499.
 - Fayyad, U., Piatetsky-Shapiro, G. y Smyth, P. (1996). From data mining to knowledge discovery in databases. *AI Magazine*, 17(3), 37–54.
+- Friedman, J., Hastie, T. y Tibshirani, R. (2010). Regularization paths for generalized linear models via coordinate descent. *Journal of Statistical Software*, 33(1), 1–22.
 - Hahsler, M., Grün, B. y Hornik, K. (2005). arules – A computational environment for mining association rules and frequent item sets. *Journal of Statistical Software*, 14(15), 1–25.
+- He, H. y Garcia, E. A. (2009). Learning from imbalanced data. *IEEE Transactions on Knowledge and Data Engineering*, 21(9), 1263–1284.
+- Kuhn, M. y Johnson, K. (2013). *Applied predictive modeling*. Nueva York: Springer.
 - Rousseeuw, P. J. (1987). Silhouettes: a graphical aid to the interpretation and validation of cluster analysis. *Journal of Computational and Applied Mathematics*, 20, 53–65.
+- Youden, W. J. (1950). Index for rating diagnostic tests. *Cancer*, 3(1), 32–35.
 
 **Material de la asignatura**
 
