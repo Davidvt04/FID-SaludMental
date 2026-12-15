@@ -81,3 +81,121 @@ Sin embargo, el coeficiente Kappa de `r fmt(fila_final$Kappa, 2)` refleja que el
 
 Por ello, consideramos que el modelo presenta cierta capacidad para diferenciar grupos, pero sus resultados no son suficientes para tomar decisiones individuales ni para plantear directamente una aplicación clínica.
 
+### Respuesta a las preguntas de método (P1–P6)
+
+**P1 (selección y comprensión). ¿Qué información recoge la encuesta y qué calidad tienen los datos?**
+
+El conjunto de datos recoge información de `r fmt(nrow(datos_raw), 0)` personas mediante 50 variables predictoras, organizadas en siete bloques: sociodemográfico, laboral, estilo de vida, síntomas, riesgo clínico, tratamiento y entorno social.
+
+Desde el punto de vista del preprocesado, los datos presentan una buena calidad formal. No encontramos valores ausentes, duplicados, valores fuera de las escalas establecidas ni variables con varianza casi nula. Por tanto, no ha sido necesario realizar imputaciones ni eliminar observaciones por estos motivos.
+
+Sin embargo, durante la exploración detectamos algunos aspectos poco habituales, como la presencia de horas de trabajo en personas desempleadas, la distribución uniforme de los síntomas y la escasa correlación entre las variables, siendo la máxima correlación observada de `r fmt(max_cor)`.
+
+También destaca la elevada proporción de personas que presentan un problema de salud mental (`r pct(prop_si)`).
+
+Estas características son coherentes con la descripción de la fuente, que confirma que los datos se generaron artificialmente con fines educativos. Este aspecto es importante a la hora de interpretar los resultados del proyecto.
+
+**P2 (preprocesado y exploración). ¿Qué variables se relacionan con presentar un problema de salud mental y cuáles no?**
+
+Tras aplicar la corrección por comparaciones múltiples, encontramos que `r n_signif` de las 50 variables predictoras presentan una asociación estadísticamente significativa con la variable objetivo. No obstante, la magnitud de los efectos es reducida, con una diferencia máxima de `r fmt(max(abs(contrastes$Efecto[contrastes$Variable %in% numericas])), 2)` desviaciones típicas entre las variables numéricas.
+
+Entre las variables que presentan una asociación destacan el estrés laboral y económico, los antecedentes familiares, los traumas, las ideas suicidas, la tristeza, la ansiedad y la soledad. El apoyo social, por su parte, presenta una asociación en sentido contrario.
+
+En cambio, no encontramos asociaciones significativas en las variables sociodemográficas, la mayoría de los hábitos de vida, el teletrabajo o el apoyo de la empresa.
+
+Las variables relacionadas con el tratamiento tampoco muestran diferencias relevantes entre las clases. Por tanto, en este análisis no hemos encontrado indicios claros de fuga de información procedente de dichas variables.
+
+**P3 (transformación y reducción). ¿Se puede reducir el número de variables sin perder información?**
+
+Los resultados dependen de la técnica utilizada.
+
+En el caso del PCA, la reducción de dimensionalidad no resulta especialmente efectiva. Debido a la escasa correlación entre las variables, la primera componente principal explica únicamente un `r pct(var_exp[1])` de la varianza y necesitamos `r n_comp_90` de las `r length(vars_ns)` componentes para alcanzar el 90 % de varianza explicada.
+
+Sin embargo, la selección de variables ofrece mejores resultados. Los métodos de filtro, RFE y lasso coinciden en un grupo de aproximadamente 20 variables relevantes.
+
+El modelo final utiliza `r length(cols_final)` columnas de las `r ncol(trainX)` disponibles y obtiene un AUC en test de `r fmt(auc_final)`, muy similar al de la regresión logística completa (`r fmt(tabla_test$AUC[tabla_test$Modelo == "Regresión logística"])`).
+
+Durante la validación cruzada observamos una ligera mejora al seleccionar variables (`r fmt(auc_sel[["Consenso (≥ 2 métodos)"]])` frente a `r fmt(auc_sel[["Todas las variables"]])`). Sin embargo, esta mejora no se mantiene en test, posiblemente debido al sesgo introducido al seleccionar y evaluar las variables utilizando las mismas particiones.
+
+La diferencia entre ambas técnicas es que el PCA busca representar la información de las variables mediante un menor número de componentes, mientras que la selección de variables permite conservar aquellas que resultan más útiles para predecir la variable objetivo.
+
+En nuestro caso, la selección permite simplificar el modelo sin una pérdida relevante de rendimiento predictivo.
+
+**P4 (minería supervisada). ¿Qué modelo clasifica mejor a las personas que presentan un problema?**
+
+La regresión logística obtiene el mayor AUC en validación cruzada, con un valor de `r fmt(tabla_cv_base$AUC[1])`, frente a `r fmt(tabla_cv_base$AUC[4])` del random forest, `r fmt(tabla_cv_base$AUC[3])` del KNN y `r fmt(tabla_cv_base$AUC[2])` del árbol de decisión.
+
+Esta ventaja se mantiene en el conjunto de test.
+
+Los resultados muestran que utilizar modelos más complejos no supone necesariamente una mejora. En este caso, la regresión logística parece recoger suficientemente bien las principales relaciones predictivas presentes en los datos.
+
+Respecto al desbalanceo, el submuestreo y el sobremuestreo no mejoran el AUC de la regresión logística, aunque permiten conseguir un mayor equilibrio entre la sensibilidad y la especificidad. En el random forest, el submuestreo sí mejora el AUC, pero sin superar a la regresión logística.
+
+Finalmente, optamos por mantener la regresión logística entrenada con los datos originales y ajustar su umbral de clasificación mediante el índice de Youden.
+
+**P5 (minería no supervisada). ¿Existen grupos de personas con perfiles parecidos?**
+
+Los resultados obtenidos mediante k-means y clustering jerárquico no muestran una estructura de grupos claramente diferenciada.
+
+Los valores de silhouette son bajos, las agrupaciones obtenidas mediante ambos métodos presentan poca coincidencia y la proporción de personas que presentan un problema es similar entre los distintos grupos.
+
+Estos resultados son coherentes con la escasa correlación observada entre las variables durante la exploración inicial.
+
+El análisis de reglas de asociación también muestra asociaciones débiles entre las variables predictoras, ya que las combinaciones encontradas no aparecen con una frecuencia mucho mayor de la que cabría esperar por azar.
+
+Por tanto, con las técnicas aplicadas no hemos encontrado evidencia suficiente de perfiles claramente diferenciados dentro del conjunto de datos.
+
+**P6 (evaluación e interpretación). ¿Cómo evaluar los modelos con clases tan desbalanceadas y qué conocimiento se extrae?**
+
+El principal problema de utilizar únicamente la accuracy es que puede ofrecer una visión demasiado optimista del rendimiento cuando las clases están desbalanceadas (He y Garcia, 2009).
+
+En nuestro caso, ZeroR obtiene una accuracy del `r pct(cm_zeror$overall[["Accuracy"]])`, a pesar de no identificar correctamente ninguna observación de la clase minoritaria.
+
+Esto también permite contextualizar el 92,15 % de accuracy que se presenta en el notebook de Kaggle asociado al conjunto de datos, ya que este valor, por sí solo, no demuestra una buena capacidad predictiva.
+
+Por este motivo, hemos utilizado el AUC, la sensibilidad, la especificidad y la balanced accuracy. Además, hemos seleccionado el umbral de clasificación a partir de las predicciones de validación cruzada, sin utilizar el conjunto de test para ajustarlo.
+
+El modelo final obtiene en test un AUC de `r fmt(auc_final)`, una sensibilidad del `r pct(fila_final$Sensibilidad)` y una especificidad del `r pct(fila_final$Especificidad)`, con una balanced accuracy de `r fmt(fila_final[["Balanced acc."]])`.
+
+Para interpretar el AUC de una forma más intuitiva, si seleccionamos al azar una persona de cada clase, el modelo asigna una puntuación mayor a la persona que presenta un problema en aproximadamente `r round(10 * auc_final)` de cada 10 comparaciones, teniendo en cuenta los posibles empates.
+
+Aunque este resultado es superior al azar, la capacidad de discriminación sigue siendo limitada y no permite justificar un uso clínico del modelo.
+
+En cuanto a la interpretación de las variables, entre las diez con mayor magnitud de asociación, los odds ratios superiores a 1 se sitúan a partir de `r fmt(min(head(tabla_or, 10)$OR[head(tabla_or, 10)$OR > 1]), 2)`, mientras que el mayor OR del modelo es `r fmt(max(tabla_or$OR), 2)`. Entre las variables destacadas se encuentran el estrés laboral, los antecedentes familiares, la tristeza, la ansiedad, los traumas, la soledad y el estrés económico.
+
+El apoyo social presenta una asociación en sentido contrario, con un OR de `r fmt(min(tabla_or$OR), 2)`.
+
+Estas asociaciones permiten interpretar qué variables tienen mayor peso dentro del modelo, aunque no implican necesariamente relaciones de causa y efecto.
+
+### Interpretación global y limitaciones
+
+En conjunto, los resultados obtenidos muestran que la variable objetivo está relacionada con un grupo reducido de variables y que, en general, las asociaciones encontradas presentan una magnitud pequeña.
+
+La regresión logística consigue aprovechar estas relaciones sin necesidad de utilizar modelos más complejos. Por otro lado, la selección de variables permite reducir el tamaño del modelo manteniendo prácticamente el mismo rendimiento.
+
+Una de las principales limitaciones del proyecto es el carácter sintético del conjunto de datos. Según la fuente, la variable objetivo se generó mediante una puntuación de riesgo probabilística basada en los síntomas, el estrés, los antecedentes y los factores sociales.
+
+Esto ayuda a entender por qué los modelos no alcanzan valores elevados de AUC. Al existir un componente aleatorio en la generación de las etiquetas, parte de la variabilidad no puede explicarse mediante las variables disponibles. Este concepto se relaciona con el error irreducible descrito por Kuhn y Johnson (2013).
+
+Durante la exploración también encontramos características que resultan poco habituales en datos reales, como la distribución uniforme de los síntomas, la escasa correlación entre variables que podrían estar relacionadas, algunas inconsistencias lógicas y la elevada proporción de observaciones de la clase positiva.
+
+Otro ejemplo es la similitud entre la proporción de personas que presentan un problema entre quienes toman medicación (`r pct(mean(datos_raw[[objetivo]][datos_raw$On_Medication == 1]))`) y quienes no la toman (`r pct(mean(datos_raw[[objetivo]][datos_raw$On_Medication == 0]))`).
+
+Por tanto, consideramos que la metodología aplicada resulta útil como ejercicio de análisis de datos, pero los resultados concretos no deben extrapolarse directamente a una población real.
+
+Además, debemos tener en cuenta las siguientes limitaciones:
+
+- La variable objetivo es una etiqueta simulada y no representa un diagnóstico clínico.
+- Los datos son transversales, por lo que permiten estudiar asociaciones, pero no establecer relaciones causales.
+- La clase minoritaria contiene únicamente `r sum(ytest == "No")` personas en el conjunto de test, lo que aumenta la incertidumbre de la especificidad.
+- No disponemos de un conjunto de datos externo que permita comprobar la capacidad de generalización del modelo.
+
+**Trabajo futuro**
+
+Como continuación de este proyecto, sería interesante aplicar la metodología desarrollada a un conjunto de datos reales y comprobar si se mantienen los resultados obtenidos.
+
+También podríamos estudiar diferentes formas de representar las variables ordinales, probar otros algoritmos de clasificación, como los métodos de boosting, y utilizar técnicas de explicabilidad como SHAP.
+
+Desde el punto de vista clínico, sería conveniente disponer de medidas estandarizadas de salud mental, como las obtenidas mediante el cuestionario PHQ-9 para síntomas depresivos, en lugar de utilizar únicamente una etiqueta simulada.
+
+Finalmente, sería necesario validar el modelo en una muestra externa antes de plantear cualquier aplicación en un contexto real.
