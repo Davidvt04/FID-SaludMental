@@ -120,6 +120,9 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 3. **Asegurar la reproducibilidad:** *«Antes de integrar los cambios en Git, necesito asegurarme de que el documento completo compila. Analiza las dependencias entre las siete secciones, indicando qué objetos, variables y paquetes necesita cada una y en qué orden deberían ejecutarse»*. Con la respuesta organizamos la integración de las secciones y evitamos problemas de dependencias al compilar el documento.
 4. **Poner a prueba los resultados:** *«Los índices silhouette obtenidos son bastante bajos. ¿Qué otras comprobaciones puedo realizar para evaluar la calidad y estabilidad de los grupos antes de sacar conclusiones sobre la existencia de perfiles naturales?»*. Nos llevó a repetir k-means con distintas semillas, comprobar la estabilidad de la división en dos grupos e incorporar estas limitaciones a la interpretación de los resultados.
 5. **Completar el análisis del PCA:** *«Quiero estudiar si las dos primeras componentes principales permiten distinguir visualmente las clases de la variable objetivo. ¿Cómo puedo representar ambas clases en el mismo gráfico y analizar qué variables contribuyen más a cada componente?»*. Nos permitió ampliar la interpretación del PCA, incorporando el análisis de las diferencias entre clases y las contribuciones de las variables.
+6. **Revisar el análisis supervisado:** *«Revisa la interpretación de los resultados de los clasificadores y del tratamiento del desbalanceo, manteniendo el código original y comprobando que las conclusiones sean coherentes con las métricas obtenidas»*. Nos ayudó a mejorar la explicación de los resultados y a diferenciar la capacidad de discriminación del modelo del rendimiento asociado a un determinado umbral de clasificación.
+7. **Comprender la evaluación del modelo final:** *«Explícame de forma sencilla qué son los deciles y para qué se utilizan en nuestro proyecto»*. Nos permitió comprender mejor cómo evaluar la capacidad del modelo para diferenciar grupos con distintos niveles de riesgo estimado.
+
 
 ## Auditoría crítica
 
@@ -137,6 +140,12 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 
 - **Cómo lo detectamos:** en una revisión crítica de la sección, hecha también con la IA, comparamos la frase con el gráfico. `Loneliness`, `Feeling_Sad_Down` e `Irritability` apuntan casi en la misma dirección y, además, el plano recoge solo el 6,0 % de la varianza, muy poco para sacar esa conclusión.
 - **Cómo lo corregimos:** calculamos la correlación más alta entre dos variables (0,031) y basamos en ella la conclusión. Era correcta, pero el argumento no.
+
+**Error 4: interpretación demasiado categórica del rendimiento del modelo.** En el borrador inicial se afirmaba que la similitud entre el AUC de validación cruzada y el obtenido en test demostraba que no existía sobreajuste.
+
+- **Cómo lo detectamos:** durante la revisión de la interpretación de los resultados, comprobamos que la similitud entre ambas métricas no permite descartar completamente el sobreajuste.
+- **Cómo lo corregimos:** modificamos la conclusión para indicar que no se observan diferencias importantes entre ambas evaluaciones, aunque la capacidad predictiva del modelo sigue siendo limitada.
+
 
 # Bibliografía
 
