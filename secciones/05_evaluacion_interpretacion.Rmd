@@ -247,3 +247,46 @@ Este comportamiento es coherente con la descripción de la fuente de datos, en l
 
 Por tanto, el análisis permite identificar los principales grupos de variables relacionados con la construcción de la etiqueta. No obstante, al tratarse de datos sintéticos, estos resultados no permiten concluir que los mismos factores tengan necesariamente esa importancia en una población real.
 
+### Utilidad práctica: riesgo por deciles
+
+> **Responde a la pregunta de fondo F3.**
+
+Aunque el modelo final presenta una capacidad de discriminación limitada, queremos comprobar si las probabilidades obtenidas permiten identificar grupos de observaciones con diferentes niveles de riesgo estimado.
+
+Para ello, ordenamos las observaciones del conjunto de test según la probabilidad estimada de pertenecer a la clase `Si` y las dividimos en diez grupos de tamaño aproximadamente igual, denominados deciles.
+
+El primer decil contiene las observaciones con menor probabilidad estimada de presentar un problema, mientras que el décimo incluye las de mayor probabilidad.
+
+En cada grupo calculamos el porcentaje de personas pertenecientes a la clase `No` y lo comparamos con el porcentaje global del conjunto de test.
+
+```{r deciles, fig.height=4}
+# División del conjunto de test en deciles según la probabilidad estimada de "Si"
+prob_final <- prob_test$`Modelo final`
+decil <- cut(prob_final, quantile(prob_final, 0:10 / 10), include.lowest = TRUE, labels = 1:10)
+tabla_deciles <- data.frame(Decil = 1:10,
+                            Personas = as.numeric(table(decil)),
+                            Pct_No = as.numeric(100 * tapply(ytest == "No", decil, mean)))
+tabla_deciles
+
+ggplot(tabla_deciles, aes(factor(Decil), Pct_No)) +
+  geom_col(fill = "#1b9e77") +
+  geom_hline(yintercept = 100 * mean(ytest == "No"), colour = "red", linetype = "dashed") +
+  labs(title = "% que NO presenta un problema en cada decil de riesgo (test)",
+       subtitle = "Decil 1 = menor probabilidad predicha de presentar un problema; línea roja: % global",
+       x = "Decil de riesgo", y = "% sin problema") +
+  theme_minimal()
+
+# Proporción de personas de la clase "No" presentes en los dos primeros deciles
+pct_no_d12 <- sum(ytest == "No" & decil %in% 1:2) / sum(ytest == "No")
+pct_no_d12
+```
+
+**Interpretación de los resultados**
+
+En el primer decil, el `r fmt(tabla_deciles$Pct_No[1], 1)` % de las personas pertenece a la clase `No`, frente al `r fmt(tabla_deciles$Pct_No[10], 1)` % del último decil.
+
+Además, los dos primeros deciles, que representan aproximadamente el 20 % del conjunto de test, concentran al `r pct(pct_no_d12)` de todas las personas pertenecientes a la clase `No`.
+
+Estos resultados muestran que, a pesar de las limitaciones del modelo, las probabilidades estimadas permiten diferenciar grupos con distinta proporción de observaciones de cada clase.
+
+Este análisis resulta interesante como ejercicio de estratificación del riesgo. Sin embargo, debido al rendimiento limitado del modelo y al carácter sintético de los datos, no podemos utilizarlo directamente como herramienta de diagnóstico o cribado clínico sin una validación adicional con datos reales.
