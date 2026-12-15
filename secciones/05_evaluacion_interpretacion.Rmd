@@ -94,3 +94,91 @@ Por último, el árbol de decisión entrenado con CARET obtiene un AUC de 0,5 en
 
 En conjunto, el ajuste del umbral mejora el equilibrio entre sensibilidad y especificidad, pero no elimina las limitaciones predictivas del modelo.
 
+### Interpretación del modelo: qué factores pesan más
+
+Una de las ventajas de la regresión logística es que permite estudiar la relación entre las variables predictoras y la variable objetivo.
+
+Como las variables del modelo están estandarizadas, sus coeficientes representan el cambio en el logaritmo de las *odds* asociado a un aumento de una desviación típica en la variable correspondiente, manteniendo constantes las demás.
+
+Para facilitar su interpretación, transformamos estos coeficientes en *odds ratios* (OR):
+
+- OR mayor que 1: la variable se asocia con unas mayores *odds* de presentar un problema.
+- OR menor que 1: la variable se asocia con unas menores *odds* de presentar un problema.
+- OR igual a 1: no se observa un cambio en las *odds* asociado a la variable.
+
+También calculamos los intervalos de confianza al 95 % para valorar la incertidumbre de las estimaciones. Si el intervalo incluye el valor 1, no podemos descartar la ausencia de asociación al nivel de significación habitual del 5 %.
+
+Estas asociaciones deben interpretarse teniendo en cuenta las características del conjunto de datos y no como relaciones de causa y efecto.
+
+```{r odds-ratio, fig.height=5.5}
+# La regresión logística modela el segundo nivel del factor ("No").
+# Cambiamos el signo de los coeficientes para interpretar la clase "Si".
+coefs <- summary(mod_final$finalModel)$coefficients[-1, , drop = FALSE]
+tabla_or <- tibble(Variable = rownames(coefs),
+                   OR = exp(-coefs[, "Estimate"]),
+                   IC_inf = exp(-coefs[, "Estimate"] - 1.96 * coefs[, "Std. Error"]),
+                   IC_sup = exp(-coefs[, "Estimate"] + 1.96 * coefs[, "Std. Error"]),
+                   p_valor = coefs[, "Pr(>|z|)"]) %>%
+  arrange(desc(abs(log(OR))))
+write.csv(tabla_or, "resultados/odds_ratios_modelo_final.csv", row.names = FALSE)
+
+# Representación de los odds ratios y sus intervalos de confianza al 95 %
+ggplot(tabla_or, aes(x = OR, y = reorder(Variable, OR), colour = OR > 1)) +
+  geom_vline(xintercept = 1, linetype = "dashed") +
+  geom_errorbarh(aes(xmin = IC_inf, xmax = IC_sup), height = .2) +
+  geom_point(size = 2) +
+  scale_colour_manual(values = c(`TRUE` = "#d95f02", `FALSE` = "#1b9e77"),
+                      labels = c(`TRUE` = "Factor de riesgo", `FALSE` = "Factor de protección")) +
+  labs(title = "Odds ratio de presentar un problema por cada desviación típica",
+       subtitle = "Modelo final (regresión logística); barras: IC 95 %",
+       x = "Odds ratio", y = NULL, colour = NULL) +
+  theme_minimal()
+
+kable(head(tabla_or, 10), digits = 3, caption = "Las 10 variables con mayor efecto en el modelo final")
+```
+
+Como complemento a la interpretación de la regresión logística, entrenamos un árbol de decisión de profundidad reducida utilizando las variables originales, sin estandarizar.
+
+Asignamos probabilidades a priori iguales a las dos clases para reducir el efecto del desbalanceo. Además, limitamos la profundidad del árbol a tres niveles para facilitar su interpretación.
+
+El objetivo de este árbol no es sustituir al modelo final, sino visualizar algunas de las reglas que permiten diferenciar entre ambas clases.
+
+```{r arbol-interpretable, fig.height=5.5}
+# Probabilidades a priori equilibradas y profundidad máxima de tres niveles
+arbol_simple <- rpart(Has_Mental_Health_Issue ~ ., data = train, method = "class",
+                      parms = list(prior = c(0.5, 0.5)),
+                      control = rpart.control(maxdepth = 3, cp = 0.001, minbucket = 100))
+rpart.plot(arbol_simple, type = 2, extra = 104, box.palette = "RdYlGn", fallen.leaves = TRUE,
+           main = "Árbol de decisión interpretable (profundidad 3)")
+
+# AUC del árbol de decisión en el conjunto de test
+auc_arbol_simple <- as.numeric(auc(roc(ytest, predict(arbol_simple, test, type = "prob")[, "Si"],
+                                       levels = c("No", "Si"), direction = "<", quiet = TRUE)))
+auc_arbol_simple
+```
+
+Las primeras divisiones del árbol utilizan variables que también destacan en la regresión logística. Sin embargo, el AUC obtenido en test (`r fmt(auc_arbol_simple)`) es inferior al del modelo final.
+
+Una posible explicación es que la regresión logística combina simultáneamente la información de varias variables, mientras que el árbol de profundidad reducida se limita a establecer unas pocas reglas de clasificación.
+
+Por último, utilizamos la función `varImp()` de CARET para estudiar la importancia de las variables, siguiendo lo trabajado en la práctica de la Lección 5.
+
+En la regresión logística, esta medida se basa en el valor absoluto del estadístico z de cada coeficiente y se expresa en una escala de 0 a 100. El valor 100 corresponde a la variable con mayor importancia.
+
+A diferencia de los *odds ratios*, esta medida no indica si la asociación es positiva o negativa, pero permite ordenar las variables según su importancia dentro del modelo.
+
+```{r importancia-varimp, fig.height=5}
+# Importancia de las variables del modelo final según caret
+importancia <- varImp(mod_final, scale = TRUE)
+plot(importancia, top = 15, main = "Importancia de las variables en el modelo final (varImp)")
+
+# Selección de las cinco variables con mayor importancia
+imp_tabla <- importancia$importance %>% rownames_to_column("Variable") %>%
+  arrange(desc(Overall))
+head(imp_tabla, 5)
+```
+
+Las tres variables con mayor importancia según esta medida son `r paste(head(imp_tabla$Variable, 3), collapse = ", ")`.
+
+Estos resultados son coherentes con los obtenidos mediante los *odds ratios*, aunque ambas medidas aportan información diferente. Mientras que los OR permiten interpretar la magnitud y el sentido de las asociaciones, `varImp()` tiene en cuenta el estadístico asociado a cada coeficiente.
+
