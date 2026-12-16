@@ -57,6 +57,11 @@ write.csv(tabla_test, "resultados/tabla_test.csv", row.names = FALSE)
 pred_final <- factor(ifelse(prob_test$`Modelo final` >= umbral, "Si", "No"), levels = c("Si", "No"))
 cm_final <- confusionMatrix(pred_final, ytest, positive = "Si")
 cm_final$table
+
+# Intervalo de confianza al 95 % del AUC del modelo final (método de DeLong)
+roc_final <- roc(ytest, prob_test$`Modelo final`, levels = c("No", "Si"), direction = "<", quiet = TRUE)
+ic_auc <- as.numeric(ci.auc(roc_final))[c(1, 3)]
+round(ic_auc, 3)
 ```
 
 Además de comparar las métricas de la tabla anterior, representamos las curvas ROC de los modelos para visualizar sus diferencias en la capacidad de distinguir entre ambas clases.
@@ -78,7 +83,7 @@ auc_final <- fila_final$AUC
 
 **Interpretación de los resultados**
 
-El modelo final obtiene un AUC de `r fmt(auc_final)` en el conjunto de test, un valor bastante próximo al obtenido durante la validación cruzada. Esta similitud indica que no observamos diferencias importantes entre ambas evaluaciones, aunque la capacidad de discriminación del modelo sigue siendo limitada.
+El modelo final obtiene un AUC de `r fmt(auc_final)` en el conjunto de test (intervalo de confianza al 95 %: de `r fmt(ic_auc[1])` a `r fmt(ic_auc[2])`), un valor bastante próximo al obtenido durante la validación cruzada. Esta similitud indica que no observamos diferencias importantes entre ambas evaluaciones, aunque la capacidad de discriminación del modelo sigue siendo limitada. El intervalo queda por encima de 0,5, por lo que el modelo distingue mejor que el azar, pero es amplio porque en test solo hay `r sum(ytest == "No")` personas de la clase `No`.
 
 Al aplicar el umbral de Youden, conseguimos identificar correctamente al `r pct(fila_final$Especificidad)` de las personas de la clase `No`, frente al 0 % que obteníamos con ZeroR. Por otro lado, la sensibilidad es del `r pct(fila_final$Sensibilidad)`, y la *balanced accuracy* alcanza un valor de `r fmt(fila_final[["Balanced acc."]])`.
 

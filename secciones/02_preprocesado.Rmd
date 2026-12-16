@@ -1,6 +1,6 @@
 ### Preprocesado
 
-Preparamos los datos para el modelado. Todo lo que se «aprende» de los datos (niveles de las categóricas, medias y desviaciones) se calcula **solo con el entrenamiento** y se aplica igual al test, para no filtrar información del test.
+Preparamos los datos para el modelado. Las medias y desviaciones se calculan **solo con el entrenamiento** y se aplican igual al test, para no filtrar información del test. Los niveles de las categóricas se fijan antes de la partición, pero son solo la lista de respuestas posibles y coinciden en ambos casos.
 
 ```{r preprocesado}
 # 1. Objetivo como factor con la clase positiva ("Si") como primer nivel: caret la usa
