@@ -29,6 +29,7 @@ Estudiar qué circunstancias personales, laborales, de estilo de vida y del ento
 - `R/`: configuración común (paquetes, semilla) y funciones auxiliares.
 - `data/`: conjunto de datos original y, en `data/generados/`, los datos ya preprocesados.
 - `resultados/`: tablas de resultados del informe en CSV.
+- `presentacion/`: diapositivas de la defensa (PDF y PowerPoint).
 - `seguimientos/`: entregas de las clases de seguimiento (R Markdown y HTML).
 - `docs/`: material de la asignatura y rúbrica de evaluación.
 
