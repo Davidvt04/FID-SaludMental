@@ -37,7 +37,7 @@ h1.title { font-size: 25px; }
 
 # Resumen {.unnumbered}
 
-Los problemas de salud mental afectan a millones de personas, y conocer qué factores se relacionan con ellos ayudaría a detectarlos antes. En este trabajo analizamos una encuesta simulada de 10.000 personas, con 50 características sobre su situación personal, trabajo, hábitos, síntomas, antecedentes y entorno social. Queríamos saber qué factores se asocian más con presentar un problema, si es posible predecirlo y si existen grupos de personas con perfiles parecidos. Para ello exploramos los datos, comparamos varios métodos de predicción, los evaluamos con personas que no se habían usado para construirlos y buscamos grupos y combinaciones frecuentes de características. Los factores más relacionados son los síntomas emocionales, el estrés laboral, los antecedentes familiares y los traumas, mientras que el apoyo social se asocia con menos problemas. En cambio, el sueño, el ejercicio o el uso de pantallas apenas aportan información en estos datos. El método más sencillo fue también el mejor, y bastó con 20 de las 50 características, pero su capacidad es limitada: reconoce al 65 % de las personas con un problema y al 57 % de las que no lo tienen. Tampoco encontramos grupos de personas claramente diferenciados. Además, como el 92 % de la muestra presenta un problema, decir siempre que sí acertaría 92 de cada 100 veces sin haber aprendido nada, por lo que un porcentaje de aciertos alto puede resultar engañoso. Concluimos que el modelo ayuda a entender qué factores importan en estos datos, pero no sirve para tomar decisiones sobre personas concretas. Al ser datos simulados, los resultados no pueden trasladarse directamente a la población real.
+Los problemas de salud mental afectan a millones de personas, y conocer qué factores se relacionan con ellos ayudaría a detectarlos antes. En este trabajo analizamos una encuesta simulada de 10.000 personas, con 50 características sobre su situación personal, trabajo, hábitos, síntomas, antecedentes y entorno social. Queríamos saber qué factores se asocian más con presentar un problema, si es posible predecirlo y si existen grupos de personas con perfiles parecidos. Para ello exploramos los datos, comparamos varios métodos de predicción, los evaluamos con personas que no se habían usado para construirlos y buscamos grupos y combinaciones frecuentes de características. Los factores más relacionados son los síntomas emocionales, el estrés laboral, los antecedentes familiares y los traumas, mientras que el apoyo social se asocia con menos problemas. En cambio, el sueño, el ejercicio o el uso de pantallas apenas aportan información en estos datos. Un método sencillo fue también el mejor, y bastó con 20 de las 50 características, pero su capacidad es limitada: reconoce al 65 % de las personas con un problema y al 57 % de las que no lo tienen. Tampoco encontramos grupos de personas claramente diferenciados. Además, como el 92 % de la muestra presenta un problema, decir siempre que sí acertaría 92 de cada 100 veces sin haber aprendido nada, por lo que un porcentaje de aciertos alto puede resultar engañoso. Concluimos que el modelo ayuda a entender qué factores importan en estos datos, pero no sirve para tomar decisiones sobre personas concretas. Al ser datos simulados, los resultados no pueden trasladarse directamente a la población real.
 
 # Introducción
 
@@ -132,6 +132,7 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 
 - Dividir y estructurar el proyecto en secciones y ayudar a redactar el informe en R Markdown.
 - Proponer código y borradores de las interpretaciones del análisis no supervisado, que después hemos revisado y modificado.
+- Revisar la interpretación de los resultados de los clasificadores y del tratamiento del desbalanceo en el análisis supervisado.
 - Resolver dudas sobre el código, recalcular las cifras del texto y comprobar que el informe compila.
 - Revisión de ortografía y estilo, y sugerencias de mejora de la redacción.
 
@@ -144,8 +145,7 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 5.  **Completar el análisis del PCA:** *«Quiero estudiar si las dos primeras componentes principales permiten distinguir visualmente las clases de la variable objetivo. ¿Cómo puedo representar ambas clases en el mismo gráfico y analizar qué variables contribuyen más a cada componente?»*. Nos permitió ampliar la interpretación del PCA, incorporando el análisis de las diferencias entre clases y las contribuciones de las variables.
 6.  **Revisar el análisis supervisado:** *«Revisa la interpretación de los resultados de los clasificadores y del tratamiento del desbalanceo, manteniendo el código original y comprobando que las conclusiones sean coherentes con las métricas obtenidas»*. Nos ayudó a mejorar la explicación de los resultados y a diferenciar la capacidad de discriminación del modelo del rendimiento asociado a un determinado umbral de clasificación.
 7.  **Comprender la evaluación del modelo final:** *«Explícame de forma sencilla qué son los deciles y para qué se utilizan en nuestro proyecto»*. Nos permitió comprender mejor cómo evaluar la capacidad del modelo para diferenciar grupos con distintos niveles de riesgo estimado.
-8.  **Revisar la calidad de los datos:** *«Revisa las comprobaciones de calidad de la sección 1. ¿Hay algún tipo de error de datos, como valores imposibles, inconsistencias entre variables o codificaciones extrañas, que no estemos comprobando?»*. Nos permitió añadir dos comprobaciones: personas que toman medicación sin haber buscado nunca tratamiento y personas que suman más de 24 horas al día entre sueño y pantalla. Es el origen del error 5 de la auditoría.
-9.  **Evitar la fuga de información en el preprocesado:** *«Comprueba que ningún paso del preprocesado utiliza información del conjunto de test, como los niveles de las variables categóricas o las medias y desviaciones usadas para estandarizar.»*. Nos ayudó a confirmar que la estandarización usa solo el entrenamiento y a corregir la explicación de cómo se fijan los niveles de las variables categóricas.
+8.  **Evitar la fuga de información en el preprocesado:** *«Comprueba que ningún paso del preprocesado utiliza información del conjunto de test, como los niveles de las variables categóricas o las medias y desviaciones usadas para estandarizar.»*. Nos ayudó a confirmar que la estandarización usa solo el entrenamiento y a corregir la explicación de cómo se fijan los niveles de las variables categóricas.
 
 ## Auditoría crítica
 
@@ -168,12 +168,6 @@ Hemos utilizado **Claude Code** (Anthropic), un asistente de IA generativa que p
 
 - **Cómo lo detectamos:** durante la revisión de la interpretación de los resultados, comprobamos que la similitud entre ambas métricas no permite descartar completamente el sobreajuste.
 - **Cómo lo corregimos:** modificamos la conclusión para indicar que no se observan diferencias importantes entre ambas evaluaciones, aunque la capacidad predictiva del modelo sigue siendo limitada.
-
-**Error 5: una alucinación sobre variables que no existen.** Al preguntarle qué comprobaciones de calidad faltaban (prompt 8), la IA propuso buscar pesos y tensiones arteriales imposibles y comprobar que «el IMC cuadre con peso y altura». Nuestra encuesta no tiene peso, altura, IMC ni tensión arterial.
-
-- **Cómo lo detectamos:** al revisar, comprobamos que la IA había respondido sin ver los datos, suponiendo que una encuesta de salud tendría esas variables.
-
-- **Cómo lo corregimos:** descartamos esas propuestas y las sustituimos por comprobaciones basadas solo en columnas del fichero.
 
 # Bibliografía
 
