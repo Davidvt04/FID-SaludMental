@@ -1,0 +1,7 @@
+"Modelo","Nº columnas","AUC"
+"Todas las variables",76,0.647026686510218
+"Filtro (contrastes)",17,0.661644027277217
+"Wrapper (RFE)",20,0.665135218762742
+"Embebido (lasso)",54,0.651600538652398
+"Consenso (≥ 2 métodos)",22,0.664110085422911
+"Sin bloque de tratamiento",72,0.644530471423059

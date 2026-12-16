@@ -1,5 +1,5 @@
 ---
-title: "Los síntomas, el estrés y los antecedentes se asocian con los problemas de salud mental, aunque su capacidad para predecirlos es limitada"
+title: "El estrés, la tristeza y los antecedentes avisan, pero no bastan para predecir un problema de salud mental"
 subtitle: "Fundamentos de Ingeniería de Datos · Global Mental Health & Lifestyle Survey"
 author: "Grupo 1: Elena de los Santos Barrera, David Valencia Toscano y Beatriz Vela Moscoso"
 date: "`r format(Sys.Date(), '%d/%m/%Y')`"

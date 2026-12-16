@@ -23,7 +23,7 @@ Estudiar qué circunstancias personales, laborales, de estilo de vida y del ento
 
 ## Estructura del repositorio
 
-- `InformeFinal.Rmd`: documento principal, que reúne todas las secciones del informe.
+- `Grupo1_SaludMental.Rmd`: documento principal, que reúne todas las secciones del informe.
 - `secciones/`: secciones del análisis, de la exploración de los datos a la discusión.
 - `R/`: configuración común (paquetes, semilla) y funciones auxiliares.
 - `data/`: conjunto de datos original.
@@ -41,9 +41,9 @@ install.packages(c("tidyverse", "caret", "corrplot", "cluster", "glmnet", "rpart
 
 ## Cómo generar el informe
 
-Abrir `FID-SaludMental.Rproj` en RStudio y pulsar *Knit* en `InformeFinal.Rmd`. Las secciones no se compilan por separado. La compilación entrena todos los modelos desde cero, así que puede tardar unos 15 minutos.
+Abrir `FID-SaludMental.Rproj` en RStudio y pulsar *Knit* en `Grupo1_SaludMental.Rmd`. Las secciones no se compilan por separado. La compilación entrena todos los modelos desde cero, así que puede tardar unos 15 minutos.
 
-Además de `InformeFinal.html`, se crean dos carpetas:
+Además de `Grupo1_SaludMental.html`, se crean dos carpetas:
 
 - `data/generados/`: conjuntos de datos preprocesados.
 - `resultados/`: tablas de resultados en CSV.
